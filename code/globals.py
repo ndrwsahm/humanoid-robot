@@ -23,6 +23,7 @@ FOOT_Y_PUSH = config.getfloat("HUMANOID_VARS", "foot_y_push")
 WALKING_HEIGHT = config.getfloat("HUMANOID_VARS", "walking_height")
 
 DEFAULT_SPEED = config.getfloat("HUMANOID_VARS", "speed")
+DEFAULT_STEP_LENGTH = config.getfloat("HUMANOID_VARS", "step_length")
 
 # Global variables
 ACCELEROMETER = 'accelerometer'
@@ -40,12 +41,10 @@ NUMBER_OF_HEAD_SERVOS = 2
 NUMBER_OF_BODY_SERVOS = NUMBER_OF_LEG_SERVOS + NUMBER_OF_ARM_SERVOS 
 NUMBER_OF_ALL_SERVOS = NUMBER_OF_BODY_SERVOS + NUMBER_OF_HEAD_SERVOS
 
-FORWARD = 1
-BACKWARD = -1
-
 LEFT = 1
 TRANSITION = 0
 RIGHT = -1
+STANDING = 2
 
 # Head Indexes
 HYA_IDX = 0
@@ -121,7 +120,7 @@ ALL_BODY_FULL_NAMES = ["Head Yaw: ", "Head Roll: ",
 FORWARD = 1
 BACKWARD = -1
 
-SPEED = 90
+SPEED = 95
 
 # Pygame Variables
 WHITE = (255, 255, 255)

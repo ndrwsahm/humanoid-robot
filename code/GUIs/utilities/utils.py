@@ -91,8 +91,8 @@ def create_utility_sliders(panel, speed, step_length, num_steps, commands):
     names=["Shift Forward: ","Shift Weight: ","Shift Height: ","Speed: ",
             "Step Length: ","Number of Steps: "]
 
-    mins = [SHIFT_FORWARD_MIN, SHIFT_WEIGTH_MIN, SHIFT_HEIGTH_MIN, 10, 0.5, 1]
-    maxs = [SHIFT_FORWARD_MAX, SHIFT_WEIGTH_MAX, SHIFT_HEIGTH_MAX, 100, 2, 10]
+    mins = [SHIFT_FORWARD_MIN, SHIFT_WEIGTH_MIN, SHIFT_HEIGTH_MIN, 10, 1, 1]
+    maxs = [SHIFT_FORWARD_MAX, SHIFT_WEIGTH_MAX, SHIFT_HEIGTH_MAX, 100, 4, 10]
     orients = ["horizontal", "horizontal", "vertical", "horizontal", "horizontal", "horizontal"]
     defaults = [FOOT_X_CENTER, 0, WALKING_HEIGHT, speed, step_length, num_steps]
 
@@ -158,7 +158,8 @@ def get_all_slider_pos(gui):
 def get_slider_forward_val(gui, val):
     if not gui.initialized or gui.no_pos_sliders:
         return
-    
+
+    print("Setting forward to: ", val)
     # Apply shift (example logic: add shift_val to left, subtract from right)
     gui.left_leg_pos_panel.sliders[IDX_SHIFT_FORWARD].set(val)
     gui.right_leg_pos_panel.sliders[IDX_SHIFT_FORWARD].set(val)
@@ -169,22 +170,24 @@ def get_slider_forward_val(gui, val):
     return float(val)
 
 def get_slider_weight_val(gui, val):
-        if not gui.initialized or gui.no_pos_sliders:
-            return
-        
-        # Apply shift (example logic: add shift_val to left, subtract from right)
-        gui.left_leg_pos_panel.sliders[IDX_SHIFT_WEIGHT].set(val)
-        gui.right_leg_pos_panel.sliders[IDX_SHIFT_WEIGHT].set(val)
+    if not gui.initialized or gui.no_pos_sliders:
+        return
 
-        gui.left_leg_pos_panel._update_label(IDX_SHIFT_WEIGHT, val)
-        gui.right_leg_pos_panel._update_label(IDX_SHIFT_WEIGHT, val)
+    print("Setting weight to: ", val)
+    # Apply shift (example logic: add shift_val to left, subtract from right)
+    gui.left_leg_pos_panel.sliders[IDX_SHIFT_WEIGHT].set(val)
+    gui.right_leg_pos_panel.sliders[IDX_SHIFT_WEIGHT].set(val)
 
-        return float(val)
+    gui.left_leg_pos_panel._update_label(IDX_SHIFT_WEIGHT, val)
+    gui.right_leg_pos_panel._update_label(IDX_SHIFT_WEIGHT, val)
+
+    return float(val)
 
 def get_slider_height_val(gui, val):
     if not gui.initialized or gui.no_pos_sliders:
         return
 
+    print("Setting height to: ", val)
     # Apply shift (example logic: add shift_val to left, subtract from right)
     gui.left_leg_pos_panel.sliders[IDX_SHIFT_HEIGHT].set(val)
     gui.right_leg_pos_panel.sliders[IDX_SHIFT_HEIGHT].set(val)
@@ -232,7 +235,7 @@ def set_all_slider_pos(gui, pos):
 # Utility Sliders
 def set_speed_val(gui, val):
     val = int(float(val))
-    print("Setting speed to:", val)
+ 
     gui.speed = val
     try:
         gui.walking_params._update_label(3, val)  # Update Speed label in LabeledSliderGroup
@@ -242,7 +245,7 @@ def set_speed_val(gui, val):
 
 def set_step_length_val(gui, val):
     val = round(float(val) * 2) / 2.0
-    print("Setting step length to:", val)
+
     gui.step_length = val
     try:
         gui.walking_params._update_label(4, val)  # Update Step Length label in LabeledSliderGroup

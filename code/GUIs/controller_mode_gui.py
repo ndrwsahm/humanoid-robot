@@ -4,8 +4,12 @@ from PIL import Image, ImageTk
 import pygame as pg
 from globals import *
 
-COLUMN_WIDTH_PADDING = 20
-ROW_HEIGHT_PADDING = 10
+from GUIs.utilities.utils import *
+
+COLUMN_WIDTH_PADDING = 10
+ROW_HEIGHT_PADDING = 3
+BETWEEN_FRAME_XPADDING = 10
+BETWEEN_FRAME_YPADDING = 2
 
 BUTTON_WIDTH = 15
 BUTTON_HEIGHT = 2
@@ -32,6 +36,9 @@ class Controller_Mode_GUI(tk.Frame):
         self.config(width=self.width, height=self.height)
         self.pack_propagate(False)
 
+        self.initialized = False
+        self.no_pos_sliders = True
+        
         self.exit_application = False
         self.selected_button = "none"
         self.last_button = "none"
@@ -40,8 +47,26 @@ class Controller_Mode_GUI(tk.Frame):
         self.canvas = tk.Canvas(self, width=500, height=400)
         self.canvas.pack(anchor=tk.NW)
 
+        self.right_bottom_panel = tk.Frame(self)
+        self.right_panel = tk.Frame(self)
+        
+        self.grid_rowconfigure(3, weight=0)
+        
+        self.grid_columnconfigure(0, weight=1)
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_columnconfigure(2, weight=0)
+
+        starting_row = 0
+        self.right_panel.grid(row=starting_row+3, column=2, sticky="n")
+        self.right_panel.config(width=400, height=200)
+        self.right_bottom_panel.grid(row=starting_row + 3, column=1, sticky="s", pady=BETWEEN_FRAME_YPADDING)   
+
         self.load_widgets()
+        self.status_bar = create_status_bar(self.right_bottom_panel, 20, 40, 10)
+        self.status_bar.grid(row=0, column=0, sticky="nsew")
+
         self.xbox_img = self.load_image(400, 300, "assets/xbox_controller.png")
+        
         #self.place_image(50, 50)
         self.draw_image(0, 0)
 
@@ -53,6 +78,9 @@ class Controller_Mode_GUI(tk.Frame):
 
         self.controllers = {}
         self.rescan_controllers()
+
+        self.mode = "Kinematics"
+        self.initialized = True
 
     def rescan_controllers(self):
         """Rescan and update controller list."""
@@ -205,3 +233,4 @@ class Controller_Mode_GUI(tk.Frame):
         print("close")
 
     def exit_button_click(self): self.selected_button = "exit"; self.close()
+    def get_mode(self): return self.mode

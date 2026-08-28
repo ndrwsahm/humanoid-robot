@@ -31,7 +31,7 @@ class Manual_Control_GUI(tk.Frame):
         self.no_pos_sliders = False
 
         self.speed = DEFAULT_SPEED  # default mid-speed
-        self.step_length = 1  # default mid-step length
+        self.step_length = DEFAULT_STEP_LENGTH  # default mid-step length
         self.num_steps = 4 # default 1 step
 
         # Panels 
@@ -109,6 +109,9 @@ class Manual_Control_GUI(tk.Frame):
         #self.right_arm_pos_panel.set_all(pos[0:3])
         self.left_leg_pos_panel.set_all(pos[0:3])
         self.right_leg_pos_panel.set_all(pos[3:6])
+
+        print("Manual Control GUI initialized with angles: ", angles)
+        print("Manual Control GUI initialized with pos: ", pos)
 
     def hide_walk_buttons(self):
         for k in range(len(self.movements)):

@@ -197,7 +197,7 @@ def compute_inverse_leg_kinematics(x, y, z, leg):
 
     except Exception as e:
         print(e)
-        print("Equation = " + equation_str)
+        #print("Equation = " + equation_str)
         print(err)
         return None # handle error upstream
 

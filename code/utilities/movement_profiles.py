@@ -8,7 +8,7 @@ sys.path.insert(0, utilities_dir)
 print("Utilities directory added to path: ", utilities_dir)
 from utilities.kinematics import *
 
-STANDING_POS = [FOOT_X_CENTER, 1, WALKING_HEIGHT, FOOT_X_CENTER, 1, WALKING_HEIGHT]
+STANDING_POS = [FOOT_X_CENTER, -0.5, WALKING_HEIGHT, FOOT_X_CENTER, 0.5, WALKING_HEIGHT]
 
 def convert_speed_to_frames(speed):
     min_frames = 5
@@ -78,7 +78,7 @@ def build_push_phase(direction, center_x, height, step_length, speed, leg):
     return angles
 
 def build_lean_phase(direction, center_x, height, speed, leg):
-    
+    print("Building lean phase for leg: ", leg, " with direction: ", direction)
     angles = []
     if direction == LEFT and leg == "left":
         y_start = 0
@@ -97,15 +97,21 @@ def build_lean_phase(direction, center_x, height, speed, leg):
     elif direction == RIGHT and leg == "left":
         y_start = FOOT_Y_PUSH
         y_end = 0
-    else:
+    elif direction == RIGHT and leg == "right":
         y_start = FOOT_Y_SWING
         y_end = 0  
+
+    else:
+        y_start = 0
+        y_end = 0
+
+    print(y_start, y_end)
 
     for t in np.linspace(y_start, y_end, convert_speed_to_frames(speed)):
         y = t
         z = height
 
-        #print(x, z)
+        print(y)
         leg_angles = list(compute_inverse_leg_kinematics(center_x, y, z, leg))
         arm_angles = list([90, 90, 90]) # keep arms neutral during lean
 
@@ -115,24 +121,31 @@ def build_lean_phase(direction, center_x, height, speed, leg):
 
 # TODO each function will return nth dim array of angle arrays 
 def build_walk_array(direction, height, step_length, num_steps, speed):
-    lean_left_left = build_lean_phase(LEFT, FOOT_X_CENTER-step_length, height, speed, "left")
-    lean_left_right = build_lean_phase(LEFT, FOOT_X_CENTER+step_length, height, speed, "right")
+    if direction == FORWARD:
+        forward_foot_position = FOOT_X_CENTER + step_length
+        backward_foot_position = FOOT_X_CENTER - step_length
+    else:
+        forward_foot_position = FOOT_X_CENTER - step_length
+        backward_foot_position = FOOT_X_CENTER + step_length
+
+    lean_left_left = build_lean_phase(LEFT, backward_foot_position, height, speed, "left")
+    lean_left_right = build_lean_phase(LEFT, forward_foot_position, height, speed, "right")
     combined_lean_left = [lean_left_left + lean_left_right for lean_left_left, lean_left_right in zip(lean_left_left, lean_left_right)]
     
     swing_phase_left = build_swing_phase(direction, FOOT_X_CENTER, height+1, step_length, speed, "left")
     swing_phase_right = build_push_phase(direction, FOOT_X_CENTER, height, step_length, speed, "right")
     combined_swing_phases = [swing_phase_left + swing_phase_right for swing_phase_left, swing_phase_right in zip(swing_phase_left, swing_phase_right)]
     
-    transition_phase_left = build_lean_phase(TRANSITION, FOOT_X_CENTER+step_length, height, speed, "left")
-    transition_phase_right = build_lean_phase(TRANSITION, FOOT_X_CENTER-step_length, height, speed, "right")
+    transition_phase_left = build_lean_phase(TRANSITION, forward_foot_position, height, speed, "left")
+    transition_phase_right = build_lean_phase(TRANSITION, backward_foot_position, height, speed, "right")
     combined_transition_phases = [transition_phase_left + transition_phase_right for transition_phase_left, transition_phase_right in zip(transition_phase_left, transition_phase_right)]
 
     step_back_phase_left = build_push_phase(direction, FOOT_X_CENTER, height, step_length, speed, "left")
     step_back_phase_right = build_swing_phase(direction, FOOT_X_CENTER, height+1, step_length, speed, "right")
     combined_step_phase = [step_back_phase_left + step_back_phase_right for step_back_phase_left, step_back_phase_right in zip(step_back_phase_left, step_back_phase_right)]
 
-    lean_right_left = build_lean_phase(RIGHT, FOOT_X_CENTER-step_length, height, speed, "left")
-    lean_right_right = build_lean_phase(RIGHT, FOOT_X_CENTER+step_length, height, speed, "right")
+    lean_right_left = build_lean_phase(RIGHT, backward_foot_position, height, speed, "left")
+    lean_right_right = build_lean_phase(RIGHT, forward_foot_position, height, speed, "right")
     combined_lean_right = [lean_right_left + lean_right_right for lean_right_left, lean_right_right in zip(lean_right_left, lean_right_right)]
 
     #single_step = combined_swing_phases + combined_step_phase
@@ -146,23 +159,23 @@ def build_walk_array(direction, height, step_length, num_steps, speed):
 
 def build_turn_right_array(direction, height, step_length, num_steps, speed):
     lean_left_left = build_lean_phase(LEFT, FOOT_X_CENTER-step_length/2, height, speed, "left")
-    lean_left_right = build_lean_phase(LEFT, FOOT_X_CENTER+step_length, height, speed, "right")
+    lean_left_right = build_lean_phase(LEFT, FOOT_X_CENTER+step_length*1.5, height, speed, "right")
     combined_lean_left = [lean_left_left + lean_left_right for lean_left_left, lean_left_right in zip(lean_left_left, lean_left_right)]
     
     swing_phase_left = build_swing_phase(direction, FOOT_X_CENTER, height, step_length/2, speed, "left")
-    swing_phase_right = build_push_phase(direction, FOOT_X_CENTER, height, step_length, speed, "right")
+    swing_phase_right = build_push_phase(direction, FOOT_X_CENTER, height, step_length*1.5, speed, "right")
     combined_swing_phases = [swing_phase_left + swing_phase_right for swing_phase_left, swing_phase_right in zip(swing_phase_left, swing_phase_right)]
     
     transition_phase_left = build_lean_phase(TRANSITION, FOOT_X_CENTER+step_length/2, height, speed, "left")
-    transition_phase_right = build_lean_phase(TRANSITION, FOOT_X_CENTER-step_length, height, speed, "right")
+    transition_phase_right = build_lean_phase(TRANSITION, FOOT_X_CENTER-step_length*1.5, height, speed, "right")
     combined_transition_phases = [transition_phase_left + transition_phase_right for transition_phase_left, transition_phase_right in zip(transition_phase_left, transition_phase_right)]
 
     step_back_phase_left = build_push_phase(direction, FOOT_X_CENTER, height, step_length/2, speed, "left")
-    step_back_phase_right = build_swing_phase(direction, FOOT_X_CENTER, height, step_length, speed, "right")
+    step_back_phase_right = build_swing_phase(direction, FOOT_X_CENTER, height, step_length*1.5, speed, "right")
     combined_step_phase = [step_back_phase_left + step_back_phase_right for step_back_phase_left, step_back_phase_right in zip(step_back_phase_left, step_back_phase_right)]
 
     lean_right_left = build_lean_phase(RIGHT, FOOT_X_CENTER-step_length/2, height, speed, "left")
-    lean_right_right = build_lean_phase(RIGHT, FOOT_X_CENTER+step_length, height, speed, "right")
+    lean_right_right = build_lean_phase(RIGHT, FOOT_X_CENTER+step_length*1.5, height, speed, "right")
     combined_lean_right = [lean_right_left + lean_right_right for lean_right_left, lean_right_right in zip(lean_right_left, lean_right_right)]
 
     #single_step = combined_swing_phases + combined_step_phase
@@ -175,19 +188,19 @@ def build_turn_right_array(direction, height, step_length, num_steps, speed):
     return movement_array
 
 def build_turn_left_array(direction, height, step_length, num_steps, speed):
-    lean_left_left = build_lean_phase(LEFT, FOOT_X_CENTER-step_length, height, speed, "left")
+    lean_left_left = build_lean_phase(LEFT, FOOT_X_CENTER-step_length*1.5, height, speed, "left")
     lean_left_right = build_lean_phase(LEFT, FOOT_X_CENTER+step_length/2, height, speed, "right")
     combined_lean_left = [lean_left_left + lean_left_right for lean_left_left, lean_left_right in zip(lean_left_left, lean_left_right)]
     
-    swing_phase_left = build_swing_phase(direction, FOOT_X_CENTER, height, step_length, speed, "left")
+    swing_phase_left = build_swing_phase(direction, FOOT_X_CENTER, height, step_length*1.5, speed, "left")
     swing_phase_right = build_push_phase(direction, FOOT_X_CENTER, height, step_length/2, speed, "right")
     combined_swing_phases = [swing_phase_left + swing_phase_right for swing_phase_left, swing_phase_right in zip(swing_phase_left, swing_phase_right)]
     
-    transition_phase_left = build_lean_phase(TRANSITION, FOOT_X_CENTER+step_length, height, speed, "left")
+    transition_phase_left = build_lean_phase(TRANSITION, FOOT_X_CENTER+step_length*1.5, height, speed, "left")
     transition_phase_right = build_lean_phase(TRANSITION, FOOT_X_CENTER-step_length/2, height, speed, "right")
     combined_transition_phases = [transition_phase_left + transition_phase_right for transition_phase_left, transition_phase_right in zip(transition_phase_left, transition_phase_right)]
 
-    step_back_phase_left = build_push_phase(direction, FOOT_X_CENTER, height, step_length, speed, "left")
+    step_back_phase_left = build_push_phase(direction, FOOT_X_CENTER, height, step_length*1.5, speed, "left")
     step_back_phase_right = build_swing_phase(direction, FOOT_X_CENTER, height, step_length/2, speed, "right")
     combined_step_phase = [step_back_phase_left + step_back_phase_right for step_back_phase_left, step_back_phase_right in zip(step_back_phase_left, step_back_phase_right)]
 
@@ -214,17 +227,17 @@ def build_stand_still_array(height):
     all_angles = []
     standing = STANDING_POS
 
-    #print("Standing Left X Y Z Pos: ", standing[0], standing[1], standing[2])
-    #print("Standing Right X Y Z Pos: ", standing[3], standing[4], standing[5])
+    print("Standing Left X Y Z Pos: ", standing[0], standing[1], standing[2])
+    print("Standing Right X Y Z Pos: ", standing[3], standing[4], standing[5])
 
-    left_leg_angles = list(compute_inverse_leg_kinematics(standing[0], standing[1], height, "left"))
-    right_leg_angles = list(compute_inverse_leg_kinematics(standing[3], standing[4], height, "right"))
+    left_leg_angles = list(compute_inverse_leg_kinematics(standing[0], standing[1], standing[2], "left"))
+    right_leg_angles = list(compute_inverse_leg_kinematics(standing[3], standing[4], standing[5], "right"))
 
     #left_arm_angles = list([90, 90, 90])
     #right_arm_angles = list([90, 90, 90])
 
     #all_angles = [left_leg_angles + left_arm_angles + right_leg_angles + right_arm_angles]
-    all_angles = [left_leg_angles + right_leg_angles]
+    all_angles = [left_leg_angles + right_leg_angles + left_leg_angles + right_leg_angles]  # arms are not included in this version
     #print("Standing Left Leg Angles: ", left_leg_angles)
     #print("Standing Right Leg Angles: ", right_leg_angles)
     return all_angles

@@ -325,6 +325,7 @@ class RobotControllerAPI:
                 movement = build_walk_array(FORWARD, WALKING_HEIGHT, step_length, num_steps, speed)
                 for step in movement:
                     self.last_all_body_angles = self.send_body_commands(step)
+                    #user_input = input("Press Enter to continue to the next step or type 'exit' to stop: ")
 
             elif button == "walk_backward":
                 movement = build_walk_array(BACKWARD, WALKING_HEIGHT, step_length, num_steps, speed)
@@ -344,11 +345,12 @@ class RobotControllerAPI:
             # Standing still
             elif button == "stand":
                 movement = build_stand_still_array(WALKING_HEIGHT)
+     
                 for step in movement:
                     print("Sending step:", step)
                     print("")
                     self.last_all_body_angles = self.send_body_commands(step)
-
+ 
             # Exit manual mode
             elif button == "exit":
                 self.manual_control_started = False
@@ -361,8 +363,9 @@ class RobotControllerAPI:
             step_length = 2
             num_steps = 1
             speed = 25
-            if self.receiver == None:
-                self.run_test_camera(False)
+            # TODO need to add only a single attempt
+            #if self.receiver == None:
+            #    self.run_test_camera(False)
 
             if button == "walk_forward":
                 movement = build_walk_array(FORWARD, WALKING_HEIGHT, step_length, num_steps, speed)
@@ -390,7 +393,7 @@ class RobotControllerAPI:
                     self.last_all_body_angles = self.send_body_commands(step)
 
             elif button == "camera":
-                    self.receiver.camera_visible = not self.receiver.camera_visible
+                self.receiver.camera_visible = not self.receiver.camera_visible
             
             elif button == "accel":
                 self.run_test_accelerometer()
@@ -505,7 +508,8 @@ class RobotControllerAPI:
             # 1. Read mode
             mode = screen.get_mode()
 
-            if self.current_screen != "calibrate_hsv":
+            # Do not initialize kinematics and sliders for non-slider screens
+            if self.current_screen != "calibrate_hsv" and self.current_screen != "controller":
                 # 2. Compute kinematics
                 if mode == "Angles":
                     leg_angles = get_all_slider_angles(screen)
@@ -554,7 +558,7 @@ class RobotControllerAPI:
                     self.robot.update()
                 else:
                     self.last_all_body_angles = self.send_body_commands(all_angles)
-                    self.last_all_head_angles = self.send_head_commands(head_angles)
+                    #self.last_all_head_angles = self.send_head_commands(head_angles)
         
             elif self.current_screen == "calibrate_hsv":
                 wall_hsv = self.screens[self.current_screen].get_wall_hsv_values()
@@ -564,6 +568,9 @@ class RobotControllerAPI:
                 ball_hsv = self.screens[self.current_screen].get_ball_hsv_values()
                 self.receiver.ball_lower_hsv = np.array([ball_hsv[0], ball_hsv[1], ball_hsv[2]])
                 self.receiver.ball_upper_hsv = np.array([ball_hsv[3], ball_hsv[4], ball_hsv[5]])
+
+            elif self.current_screen == "controller":
+                print("controller here")
 
         # -------------------------------
         # SSH RESPONSE HANDLING
