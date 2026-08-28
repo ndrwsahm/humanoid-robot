@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 import tkinter as tk
 from tkinter import ttk
+from PIL import Image, ImageTk
 
 from GUIs.utilities.utils import *
 
@@ -21,6 +22,12 @@ class HSV_Tuner_GUI(tk.Frame):
 
         self.pack_propagate(False)
 
+        # Internal state
+        self.camera_active = False
+        self.cap = None
+        self.image = None
+        self.tk_image = None
+
         self.selected_button = "none"
         self.initialized = False
 
@@ -32,8 +39,8 @@ class HSV_Tuner_GUI(tk.Frame):
         self.right_panel.place(x=self.width//2, y=0, width=self.width//2, height=self.height//2)
         self.bottom_panel.place(x=0, y=self.height//2, width=self.width, height=self.height//2)
 
-        self.status_bar = create_status_bar(self.bottom_panel, 20, 40, 10)
-        self.status_bar.grid(row=0, column=0, sticky="nsew")
+        self.status_bar = create_status_bar(self.bottom_panel, 40, 20, 10)
+        self.status_bar.place(x=20, y=20)
 
         self.wall_hsv = []
         self.ball_hsv = []
@@ -56,6 +63,9 @@ class HSV_Tuner_GUI(tk.Frame):
         }
 
         options = list(self.image_paths.keys()) + ["Live Camera Feed"]
+
+        self.canvas = tk.Canvas(self, width=600, height=450, bg="black")
+        self.canvas.place(x=700, y=70)
 
         self.combo = ttk.Combobox(self, values=options, state="readonly")
         self.combo.set("Blue Ball")
@@ -175,6 +185,23 @@ class HSV_Tuner_GUI(tk.Frame):
         # Load static image
         self.image = cv2.imread(self.image_paths[selection])
         self.update_image()
+
+    def update_image(self, *args):
+        if self.image is None:
+            return
+
+        lower = np.array([self.wall_h_min.get(), self.wall_s_min.get(), self.wall_v_min.get()])
+        upper = np.array([self.wall_h_max.get(), self.wall_s_max.get(), self.wall_v_max.get()])
+
+        hsv = cv2.cvtColor(self.image, cv2.COLOR_BGR2HSV)
+        mask = cv2.inRange(hsv, lower, upper)
+        result = cv2.bitwise_and(self.image, self.image, mask=mask)
+
+        rgb = cv2.cvtColor(result, cv2.COLOR_BGR2RGB)
+        rgb = cv2.resize(rgb, (600, 450))
+        self.tk_image = ImageTk.PhotoImage(Image.fromarray(rgb))
+
+        self.canvas.create_image(0, 0, anchor="nw", image=self.tk_image)
     
     def get_mode(self): return "None"
     def save_hsv_values(self): self.selected_button = "save"
