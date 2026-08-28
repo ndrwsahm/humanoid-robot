@@ -77,12 +77,15 @@ class Plan_Control_GUI(tk.Frame):
         # Save Panel Buttons and Text Box
         #####################################
         self.save_scroll = tk.Scrollbar(self.save_panel)
-        self.save_text = tk.Text(self.save_panel, width=30, height=30, yscrollcommand=self.save_scroll.set)
+        self.save_text = tk.Text(self.save_panel, width=80, height=20, yscrollcommand=self.save_scroll.set)
         self.save_scroll.config(command=self.save_text.yview)
 
         self.save_text.grid(row=0, column=0, padx=5, pady=5)
-        self.save_scroll.grid(row=0, column=1, sticky="ns")
+        self.save_scroll.grid(row=0, column=0)
 
+        self.status_bar = create_status_bar(self.save_panel, 5, 40, 10)
+        self.status_bar.grid(row=1, column=0, sticky="nsew")
+        
         # Save button
         self.save_button = tk.Button(self.save_panel, text="Save Position", bg="green", fg="white", font=("Arial", 12), width=20, command=self.save_current_position)
         self.save_button.grid(row=2, column=0, pady=10)
@@ -94,7 +97,7 @@ class Plan_Control_GUI(tk.Frame):
         self.save_file_button.grid(row=4, column=0, pady=10)
 
         self.clear_saved_positions_button = tk.Button(self.save_panel, text="Clear Saved Positions", bg="green", fg="white", font=("Arial", 12), width=20, command=self.clear_saved_positions)
-        self.clear_saved_positions_button.grid(row=1, column=0, pady=10)
+        self.clear_saved_positions_button.grid(row=5, column=0, pady=10)
       
     def new(self, angles, pos):
         self.head_panel.set_all([90,90])
