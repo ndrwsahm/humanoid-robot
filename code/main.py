@@ -285,12 +285,14 @@ class RobotControllerAPI:
                 self.switch_screen("pwm_calibrate")
 
             elif button == "calibrate_hsv":
-                print_status(self.screens[self.current_screen], "Starting AI Task: Find the Ball")
+                print_status(self.screens[self.current_screen], "Starting Task: Calibrate HSV")
                 if self.simulate:
+                    print_status(self.screens[self.current_screen], "Starting Simulation...")
                     self.robot = Robot(False, self.simulate)
+                    self.switch_screen("calibrate_hsv")
                 else:
                     self.robot = None
-                    print_status(self.screens[self.current_screen], "Entering manual control mode for AI test...")
+                    print_status(self.screens[self.current_screen], "Entering calibration for hsv...")
                     self.run_calibrate_hsv() 
                     self.switch_screen("calibrate_hsv")
 
@@ -561,13 +563,16 @@ class RobotControllerAPI:
                     #self.last_all_head_angles = self.send_head_commands(head_angles)
         
             elif self.current_screen == "calibrate_hsv":
-                wall_hsv = self.screens[self.current_screen].get_wall_hsv_values()
-                self.receiver.wall_lower_hsv = np.array([wall_hsv[0], wall_hsv[1], wall_hsv[2]])
-                self.receiver.wall_upper_hsv = np.array([wall_hsv[3], wall_hsv[4], wall_hsv[5]])
+                if self.simulate:
+                    pass
+                else:
+                    wall_hsv = self.screens[self.current_screen].get_wall_hsv_values()
+                    self.receiver.wall_lower_hsv = np.array([wall_hsv[0], wall_hsv[1], wall_hsv[2]])
+                    self.receiver.wall_upper_hsv = np.array([wall_hsv[3], wall_hsv[4], wall_hsv[5]])
 
-                ball_hsv = self.screens[self.current_screen].get_ball_hsv_values()
-                self.receiver.ball_lower_hsv = np.array([ball_hsv[0], ball_hsv[1], ball_hsv[2]])
-                self.receiver.ball_upper_hsv = np.array([ball_hsv[3], ball_hsv[4], ball_hsv[5]])
+                    ball_hsv = self.screens[self.current_screen].get_ball_hsv_values()
+                    self.receiver.ball_lower_hsv = np.array([ball_hsv[0], ball_hsv[1], ball_hsv[2]])
+                    self.receiver.ball_upper_hsv = np.array([ball_hsv[3], ball_hsv[4], ball_hsv[5]])
 
             elif self.current_screen == "controller":
                 print("controller here")
@@ -872,7 +877,7 @@ class RobotControllerAPI:
 
         return len(state)
     
-    def run_calibrate_hsv(self):
+    def run_calibrate_hsv(self, simulate):
         calibrate_is_running = True
 
         print_status(self.screens[self.current_screen], "Starting HSV...")
@@ -881,7 +886,7 @@ class RobotControllerAPI:
         except Exception as e:
             print_status(self.screens[self.current_screen], f"Error starting camera for Calibrate HSV: {e}")
             return
-    
+        
     def run_ai_test(self):
         ai_is_running = True
         state = [0] * 28  # Initialize state with the correct size (24 image segments + 2 leg direction indicators)

@@ -38,6 +38,7 @@ class HSV_Tuner_GUI(tk.Frame):
         self.wall_hsv = []
         self.ball_hsv = []
 
+        self.load()
         self.load_sliders()
 
     def load(self):
@@ -45,8 +46,25 @@ class HSV_Tuner_GUI(tk.Frame):
         self.base_dir = os.path.dirname(os.path.abspath(__file__))
   
     def load_sliders(self):
+        # Dropdown
+        img_dir = os.path.join(self.base_dir, "assets")
+        print("Image Directory " + str(img_dir))
+
+        self.image_paths = {
+            "Blue Ball": os.path.join(img_dir, "blue_ball_picture.png"),
+            "Green Ball": os.path.join(img_dir, "green_ball_picture.png")
+        }
+
+        options = list(self.image_paths.keys()) + ["Live Camera Feed"]
+
+        self.combo = ttk.Combobox(self, values=options, state="readonly")
+        self.combo.set("Blue Ball")
+        self.combo.place(x=20, y=20, width=300, height=30)
+        self.combo.bind("<<ComboboxSelected>>", self.load_selected_source)
+
         wall_lbl = tk.Label(self.left_panel, text="Wall HSV")
-        wall_lbl.place(x=20, y=20)
+        starting_x = 60
+        wall_lbl.place(x=20, y=starting_x)
 
         # LEFT PANEL SLIDERS
         self.wall_h_min = tk.Scale(self.left_panel, from_=0, to=179, orient="horizontal",
@@ -56,9 +74,9 @@ class HSV_Tuner_GUI(tk.Frame):
         self.wall_v_min = tk.Scale(self.left_panel, from_=0, to=255, orient="horizontal",
                             label="V Min", command=self.on_slider_change)
 
-        self.wall_h_min.place(x=20, y=20+20, width=100)
-        self.wall_s_min.place(x=20, y=90+20, width=100)
-        self.wall_v_min.place(x=20, y=160+20, width=100)
+        self.wall_h_min.place(x=20, y=20+starting_x, width=100)
+        self.wall_s_min.place(x=20, y=90+starting_x, width=100)
+        self.wall_v_min.place(x=20, y=160+starting_x, width=100)
 
         # RIGHT PANEL SLIDERS
         self.wall_h_max = tk.Scale(self.left_panel, from_=0, to=179, orient="horizontal",
@@ -68,12 +86,12 @@ class HSV_Tuner_GUI(tk.Frame):
         self.wall_v_max = tk.Scale(self.left_panel, from_=0, to=255, orient="horizontal",
                             label="V Max", command=self.on_slider_change)
 
-        self.wall_h_max.place(x=20+100, y=20+20, width=100)
-        self.wall_s_max.place(x=20+100, y=90+20, width=100)
-        self.wall_v_max.place(x=20+100, y=160+20, width=100)
+        self.wall_h_max.place(x=20+100, y=20+starting_x, width=100)
+        self.wall_s_max.place(x=20+100, y=90+starting_x, width=100)
+        self.wall_v_max.place(x=20+100, y=160+starting_x, width=100)
 
-        ball_lbl = tk.Label(self.right_panel, text="Bll HSV")
-        ball_lbl.place(x=20, y=20)
+        ball_lbl = tk.Label(self.right_panel, text="Ball HSV")
+        ball_lbl.place(x=20, y=starting_x)
 
         # LEFT PANEL SLIDERS
         self.ball_h_min = tk.Scale(self.right_panel, from_=0, to=179, orient="horizontal",
@@ -83,9 +101,9 @@ class HSV_Tuner_GUI(tk.Frame):
         self.ball_v_min = tk.Scale(self.right_panel, from_=0, to=255, orient="horizontal",
                             label="V Min", command=self.on_slider_change)
 
-        self.ball_h_min.place(x=20, y=20+20, width=100)
-        self.ball_s_min.place(x=20, y=90+20, width=100)
-        self.ball_v_min.place(x=20, y=160+20, width=100)
+        self.ball_h_min.place(x=20, y=20+starting_x, width=100)
+        self.ball_s_min.place(x=20, y=90+starting_x, width=100)
+        self.ball_v_min.place(x=20, y=160+starting_x, width=100)
 
         # RIGHT PANEL SLIDERS
         self.ball_h_max = tk.Scale(self.right_panel, from_=0, to=179, orient="horizontal",
@@ -95,9 +113,9 @@ class HSV_Tuner_GUI(tk.Frame):
         self.ball_v_max = tk.Scale(self.right_panel, from_=0, to=255, orient="horizontal",
                             label="V Max", command=self.on_slider_change)
 
-        self.ball_h_max.place(x=20+100, y=20+20, width=100)
-        self.ball_s_max.place(x=20+100, y=90+20, width=100)
-        self.ball_v_max.place(x=20+100, y=160+20, width=100)
+        self.ball_h_max.place(x=20+100, y=20+starting_x, width=100)
+        self.ball_s_max.place(x=20+100, y=90+starting_x, width=100)
+        self.ball_v_max.place(x=20+100, y=160+starting_x, width=100)
 
         # DEFAULTS
         self.ball_h_max.set(179)
@@ -110,11 +128,10 @@ class HSV_Tuner_GUI(tk.Frame):
 
         # BUTTONS
         save_btn = tk.Button(self.left_panel, text="Save HSV", command=self.save_hsv_values)
-        save_btn.place(x=20, y=240, width=200, height=40)
+        save_btn.place(x=20, y=240+starting_x, width=200, height=40)
 
         exit_btn = tk.Button(self.right_panel, text="Exit", command=self.exit)
-        exit_btn.place(x=20, y=240, width=200, height=40)
-
+        exit_btn.place(x=20, y=240+starting_x, width=200, height=40)
 
     def on_slider_change(self, value):
         print(f"Slider value {value}")
@@ -139,6 +156,25 @@ class HSV_Tuner_GUI(tk.Frame):
     def get_ball_hsv_values(self):
         self.ball_hsv = [self.ball_h_min.get(), self.ball_s_min.get(), self.ball_v_min.get(), self.ball_h_max.get(), self.ball_s_max.get(), self.ball_v_max.get()]
         return self.ball_hsv
+
+    def load_selected_source(self, *args):
+        selection = self.combo.get()
+
+        # Stop camera if switching away
+        if self.camera_active:
+            self.camera_active = False
+            if self.cap is not None:
+                self.cap.release()
+
+        if selection == "Live Camera Feed":
+            self.cap = cv2.VideoCapture(0)
+            self.camera_active = True
+            self.update_camera()
+            return
+
+        # Load static image
+        self.image = cv2.imread(self.image_paths[selection])
+        self.update_image()
     
     def get_mode(self): return "None"
     def save_hsv_values(self): self.selected_button = "save"
