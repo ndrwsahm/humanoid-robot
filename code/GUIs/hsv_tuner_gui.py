@@ -48,6 +48,8 @@ class HSV_Tuner_GUI(tk.Frame):
         self.load()
         self.load_sliders()
 
+        self.load_selected_source()
+
     def load(self):
         # Base directory of this script
         self.base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -149,6 +151,7 @@ class HSV_Tuner_GUI(tk.Frame):
     def gui_update(self):
         self.update_idletasks()
         self.update()
+        self.update_image()
 
         button_actions = {
             "save": (True, "save"),
@@ -184,24 +187,48 @@ class HSV_Tuner_GUI(tk.Frame):
 
         # Load static image
         self.image = cv2.imread(self.image_paths[selection])
-        self.update_image()
 
     def update_image(self, *args):
         if self.image is None:
             return
 
-        lower = np.array([self.wall_h_min.get(), self.wall_s_min.get(), self.wall_v_min.get()])
-        upper = np.array([self.wall_h_max.get(), self.wall_s_max.get(), self.wall_v_max.get()])
-
+        lower = np.array([0, 0, 0])
+        upper = np.array([255, 255, 255])
         hsv = cv2.cvtColor(self.image, cv2.COLOR_BGR2HSV)
         mask = cv2.inRange(hsv, lower, upper)
         result = cv2.bitwise_and(self.image, self.image, mask=mask)
 
         rgb = cv2.cvtColor(result, cv2.COLOR_BGR2RGB)
-        rgb = cv2.resize(rgb, (600, 450))
+        rgb = cv2.resize(rgb, (int(600/2), int(450/2)))
         self.tk_image = ImageTk.PhotoImage(Image.fromarray(rgb))
 
         self.canvas.create_image(0, 0, anchor="nw", image=self.tk_image)
+
+        wall_lower = np.array([self.wall_h_min.get(), self.wall_s_min.get(), self.wall_v_min.get()])
+        wall_upper = np.array([self.wall_h_max.get(), self.wall_s_max.get(), self.wall_v_max.get()])
+
+        wall_hsv = cv2.cvtColor(self.image, cv2.COLOR_BGR2HSV)
+        wall_mask = cv2.inRange(wall_hsv, wall_lower, wall_upper)
+        wall_result = cv2.bitwise_and(self.image, self.image, mask=wall_mask)
+
+        wall_rgb = cv2.cvtColor(wall_result, cv2.COLOR_BGR2RGB)
+        wall_rgb = cv2.resize(wall_rgb, (int(600/2), int(450/2)))
+        self.wall_tk_image = ImageTk.PhotoImage(Image.fromarray(wall_rgb))
+
+        self.canvas.create_image(int(600/2), 0, anchor="nw", image=self.wall_tk_image)
+
+        ball_lower = np.array([self.ball_h_min.get(), self.ball_s_min.get(), self.ball_v_min.get()])
+        ball_upper = np.array([self.ball_h_max.get(), self.ball_s_max.get(), self.ball_v_max.get()])
+
+        ball_hsv = cv2.cvtColor(self.image, cv2.COLOR_BGR2HSV)
+        ball_mask = cv2.inRange(ball_hsv, ball_lower, ball_upper)
+        ball_result = cv2.bitwise_and(self.image, self.image, mask=ball_mask)
+
+        ball_rgb = cv2.cvtColor(ball_result, cv2.COLOR_BGR2RGB)
+        ball_rgb = cv2.resize(ball_rgb, (int(600/2), int(450/2)))
+        self.ball_tk_image = ImageTk.PhotoImage(Image.fromarray(ball_rgb))
+
+        self.canvas.create_image(int(600/2), int(450/2), anchor="nw", image=self.ball_tk_image)
     
     def get_mode(self): return "None"
     def save_hsv_values(self): self.selected_button = "save"
