@@ -58,27 +58,17 @@ class Controller_Mode_GUI(tk.Frame):
         self.canvas.pack(anchor=tk.NW)
 
         self.right_bottom_panel = tk.Frame(self)
-        self.right_panel = tk.Frame(self)
-        
-        self.grid_rowconfigure(3, weight=0)
-        
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_columnconfigure(1, weight=1)
-        self.grid_columnconfigure(2, weight=0)
-
-        starting_row = 0
-        self.right_panel.grid(row=starting_row+3, column=2, sticky="n")
-        self.right_panel.config(width=400, height=200)
-        self.right_bottom_panel.grid(row=starting_row + 3, column=1, sticky="s", pady=BETWEEN_FRAME_YPADDING)   
+        self.right_bottom_panel.place(x=0, y=410, width=500, height=280)
 
         self.load_widgets()
         self.status_bar = create_status_bar(self.right_bottom_panel, 20, 40, 10)
-        self.status_bar.grid(row=0, column=0, sticky="nsew")
+        self.status_bar.pack(fill="both", expand=True)
 
         self.xbox_img = self.load_image(400, 300, "assets/xbox_controller.png")
         
         #self.place_image(50, 50)
         self.draw_image(0, 0)
+        self.create_controls_legend()
 
         self.idx = 0
 
@@ -91,6 +81,46 @@ class Controller_Mode_GUI(tk.Frame):
 
         self.mode = "Kinematics"
         self.initialized = True
+
+    def create_controls_legend(self):
+        panel = tk.LabelFrame(self, text="Controller Controls", padx=10, pady=8)
+        panel.place(x=520, y=20, width=420, height=330)
+
+        controls = [
+            ("D-pad up / down", "Walk forward / backward"),
+            ("D-pad left / right", "Turn left / right"),
+            ("Right stick left / right", "Shift weight left / right"),
+            ("Right stick up / down", "Shift weight forward / backward"),
+            ("Left trigger", "Lower the robot"),
+            ("Right trigger", "Raise the robot"),
+            ("Back / View", "Toggle the camera"),
+            ("Start / Menu", "Run the accelerometer test"),
+            ("A / B / X / Y / bumpers", "No action assigned in this mode"),
+        ]
+
+        for row, (control, action) in enumerate(controls):
+            tk.Label(
+                panel,
+                text=control,
+                font=("Arial", 10, "bold"),
+                anchor="w",
+            ).grid(row=row, column=0, sticky="nw", padx=(0, 10), pady=3)
+            tk.Label(
+                panel,
+                text=action,
+                font=("Arial", 10),
+                anchor="w",
+                justify="left",
+                wraplength=205,
+            ).grid(row=row, column=1, sticky="nw", pady=3)
+
+        tk.Label(
+            panel,
+            text="Controller button numbering can vary by device. Test in simulation first.",
+            font=("Arial", 9),
+            justify="left",
+            wraplength=380,
+        ).grid(row=len(controls), column=0, columnspan=2, sticky="w", pady=(8, 0))
 
     def rescan_controllers(self):
         """Rescan and update controller list."""
@@ -180,7 +210,7 @@ class Controller_Mode_GUI(tk.Frame):
 
     def create_all_buttons(self):
         buttons = {
-            "Exit":  (475, 500, "green", self.exit_button_click)
+            "Exit":  (520, 370, "green", self.exit_button_click)
         }
         for text, (x, y, color, cmd) in buttons.items():
             self.create_button(text, x, y, color, cmd)
