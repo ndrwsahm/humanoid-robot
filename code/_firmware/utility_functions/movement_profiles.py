@@ -1,5 +1,6 @@
 import os
 import sys
+import ast
 import numpy as np
 
 firmware_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -314,48 +315,50 @@ def load_positions_from_ini(file_path):
                 try:
                     # Extract the list inside brackets
                     raw_list = line.split(":", 1)[1].strip()
-                    angle_list = eval(raw_list)  # safe here because it's your own file format
+                    angle_list = ast.literal_eval(raw_list)
 
-                    if isinstance(angle_list, list) and len(angle_list) == 12:
+                    if (
+                        isinstance(angle_list, list)
+                        and len(angle_list) == 12
+                        and all(isinstance(angle, (int, float)) for angle in angle_list)
+                    ):
                         positions.append(angle_list)
+                    else:
+                        print(f"Invalid position data in profile: {line}")
                 except Exception as e:
                     print(f"Error parsing line: {line}")
                     print(e)
 
     return positions
 
-def build_custom_profile_from_positions(positions, speed):
+def build_custom_profile_from_positions(positions, transition_time=1.5):
     """
-    Takes a list of 12‑angle arrays and converts them into a smooth movement profile.
-    Each transition between positions is interpolated based on speed.
+    Interpolate each transition between 12-angle leg poses over transition_time seconds.
     """
     if not positions:
         print("No positions provided.")
         return []
 
+    if not 0.2 <= float(transition_time) <= 4.0:
+        raise ValueError("Transition time must be between 0.2 and 4 seconds.")
+
     movement_profile = []
-
-    # Convert speed to number of frames per transition
-    frames = convert_speed_to_frames(speed)
-
-    # Start at first position
-    prev = positions[0]
+    frames = max(2, int(round(float(transition_time) * 20)))
+    prev = [float(angle) for angle in positions[0]]
     movement_profile.append(prev)
 
     # Interpolate between each pair of positions
     for next_pos in positions[1:]:
-        transition_frames = []
+        if len(next_pos) != 12:
+            raise ValueError("Each custom profile position must contain 12 leg angles.")
 
-        for t in np.linspace(0, 1, frames):
-            frame = []
-            for i in range(12):
-                # Linear interpolation between prev[i] and next_pos[i]
-                val = prev[i] + (next_pos[i] - prev[i]) * t
-                frame.append(round(val, 2))
-            transition_frames.append(frame)
-
-        movement_profile.extend(transition_frames)
-        prev = next_pos
+        target = [float(angle) for angle in next_pos]
+        for t in np.linspace(0, 1, frames + 1)[1:]:
+            movement_profile.append([
+                round(start + (end - start) * t, 2)
+                for start, end in zip(prev, target)
+            ])
+        prev = target
 
     return movement_profile
 

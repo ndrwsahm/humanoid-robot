@@ -73,6 +73,7 @@ class Manual_Control_GUI(tk.Frame):
         self.new(starting_angles, starting_pos)
 
         self.mode = "Angles"
+        self.last_shift_values = [FOOT_X_CENTER, 0, WALKING_HEIGHT]
         self.initialized = True
 
     def load_buttons(self):

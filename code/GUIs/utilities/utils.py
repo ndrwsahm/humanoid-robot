@@ -136,7 +136,7 @@ def get_slider_angle_value(gui, leg):
     slider_val = 0
     slider_val = gui.left_leg_panel.sliders[leg].get() if leg < 6 else gui.right_leg_panel.sliders[leg-6].get()
 
-    return round(slider_val)
+    return float(slider_val)
 
 def get_arm_slider_angle_value(gui, arm):
     slider_val = 0
@@ -169,7 +169,7 @@ def get_slider_pos_value(gui, leg):
         slider_val = gui.left_leg_pos_panel.sliders[leg].get() if leg < 3 else gui.right_leg_pos_panel.sliders[leg-3].get()
     except Exception as e:
         print("Error getting slider al position: " + str(e))
-    return round(slider_val)
+    return float(slider_val)
 
 def get_all_slider_pos(gui):
     all_angles = []
@@ -183,27 +183,11 @@ def get_slider_forward_val(gui, val):
     if not gui.initialized or gui.no_pos_sliders:
         return
 
-    print("Setting forward to: ", val)
-    # Apply shift (example logic: add shift_val to left, subtract from right)
-    gui.left_leg_pos_panel.sliders[IDX_SHIFT_FORWARD].set(val)
-    gui.right_leg_pos_panel.sliders[IDX_SHIFT_FORWARD].set(val)
-
-    gui.left_leg_pos_panel._update_label(IDX_SHIFT_FORWARD, val)
-    gui.right_leg_pos_panel._update_label(IDX_SHIFT_FORWARD, val)
-
     return float(val)
 
 def get_slider_weight_val(gui, val):
     if not gui.initialized or gui.no_pos_sliders:
         return
-
-    print("Setting weight to: ", val)
-    # Apply shift (example logic: add shift_val to left, subtract from right)
-    gui.left_leg_pos_panel.sliders[IDX_SHIFT_WEIGHT].set(val)
-    gui.right_leg_pos_panel.sliders[IDX_SHIFT_WEIGHT].set(val)
-
-    gui.left_leg_pos_panel._update_label(IDX_SHIFT_WEIGHT, val)
-    gui.right_leg_pos_panel._update_label(IDX_SHIFT_WEIGHT, val)
 
     return float(val)
 
@@ -211,13 +195,6 @@ def get_slider_height_val(gui, val):
     if not gui.initialized or gui.no_pos_sliders:
         return
 
-    print("Setting height to: ", val)
-    # Apply shift (example logic: add shift_val to left, subtract from right)
-    gui.left_leg_pos_panel.sliders[IDX_SHIFT_HEIGHT].set(val)
-    gui.right_leg_pos_panel.sliders[IDX_SHIFT_HEIGHT].set(val)
-
-    gui.left_leg_pos_panel._update_label(IDX_SHIFT_HEIGHT, val)
-    gui.right_leg_pos_panel._update_label(IDX_SHIFT_HEIGHT, val)
     return float(val)
 
 #######################################
@@ -229,14 +206,20 @@ def set_all_slider_angles(gui, angles):
         return
     
     for al in ALL_LEGS:
-        gui.left_leg_panel.sliders[al].set(angles[al]) if al < 6 else gui.right_leg_panel.sliders[al-6].set(angles[al])
+        panel = gui.left_leg_panel if al < 6 else gui.right_leg_panel
+        slider_index = al if al < 6 else al - 6
+        panel.sliders[slider_index].set(angles[al])
+        panel._update_label(slider_index)
 
 def set_all_slider_arm_angles(gui, angles):
     if not gui.initialized:
         return
     
     for al in ALL_ARMS:
-        gui.left_arm_panel.sliders[al].set(angles[al]) if al < 3 else gui.right_arm_panel.sliders[al-3].set(angles[al])
+        panel = gui.left_arm_panel if al < 3 else gui.right_arm_panel
+        slider_index = al if al < 3 else al - 3
+        panel.sliders[slider_index].set(angles[al])
+        panel._update_label(slider_index)
 
 def set_all_slider_head_angles(gui, angles):
     if not gui.initialized:
@@ -244,6 +227,7 @@ def set_all_slider_head_angles(gui, angles):
     
     for al in ALL_HEAD:
         gui.head_panel.sliders[al].set(angles[al])
+        gui.head_panel._update_label(al)
 
 # Position Sliders
 def set_all_slider_pos(gui, pos):
@@ -252,7 +236,10 @@ def set_all_slider_pos(gui, pos):
     
     try:
         for al in ALL_POS:
-            gui.left_leg_pos_panel.sliders[al].set(pos[al]) if al < 3 else gui.right_leg_pos_panel.sliders[al-3].set(pos[al])
+            panel = gui.left_leg_pos_panel if al < 3 else gui.right_leg_pos_panel
+            slider_index = al if al < 3 else al - 3
+            panel.sliders[slider_index].set(pos[al])
+            panel._update_label(slider_index, pos[al])
     except Exception as e:
         print("Error setting slider positions: " + str(e))
 

@@ -225,48 +225,40 @@ def compute_inverse_leg_kinematics(x, y, z, leg):
 
 def compute_forward_leg_kinematics(angles, leg):
     """
-    Compute planar forward kinematics for a leg (side view).
-    Returns (x, z) in same length units as A1, A2.
+    Compute foot position from the leg's six servo angles.
 
     Parameters
-    - angles: [hip_deg, knee_deg] in degrees
+    - angles: six servo angles in the robot's leg joint order
     - leg: "left" or "right"
-    - deg_input: True if input angles are degrees (default True)
-    - mirror_right: if True, apply the same mirroring convention used in your code
-      (e.g., if right-leg angles are stored mirrored as 180 - angle). Set False if
-      angles are already in servo/joint space.
+    Returns (x, y, z) in the same units as A1 and A2.
     """
-    hip = angles[0]  # Assuming hip is the first angle in the list
-    abductor = angles[1] # Assuming abductor is the second angle in the list
-    knee = angles[2] # Assuming knee is the second angle in the list
+    knee_angle = 180.0 - angles[3] if leg == "left" else angles[3]
+    knee_radians = math.radians(knee_angle)
+    distance_squared = (
+        A1_LENGTH * A1_LENGTH
+        + A2_LENGTH * A2_LENGTH
+        - 2 * A1_LENGTH * A2_LENGTH * math.cos(knee_radians)
+    )
+    distance = math.sqrt(max(0.0, distance_squared))
+    if distance == 0:
+        return 0.0, 0.0, 0.0
 
-    # If your project stores right-leg angles mirrored (e.g., 180 - angle),
-    # undo that mirroring here when computing forward kinematics.
-    if leg == "right":
-        # Example mirroring convention: convert mirrored representation to actual joint angles
-        hip = math.radians(180.0 - hip)
-        knee = math.radians(180.0 - knee)
-        abductor = math.radians(180.0 - abductor)
-    else:
-        hip = math.radians(hip)
-        knee = math.radians(knee)
-        abductor = math.radians(abductor)
+    ankle_beta_cos = (
+        A2_LENGTH * A2_LENGTH + distance * distance - A1_LENGTH * A1_LENGTH
+    ) / (2 * A2_LENGTH * distance)
+    ankle_beta = math.degrees(math.acos(max(-1.0, min(1.0, ankle_beta_cos))))
+    ankle_angle = (
+        angles[5] - ankle_beta
+        if leg == "left"
+        else 180.0 - angles[5] - ankle_beta
+    )
+    ankle_radians = math.radians(ankle_angle)
 
-    # knee position relative to hip
-    knee_x = A1_LENGTH * math.cos(hip)
-    knee_z = -A1_LENGTH * math.sin(hip)
+    x = distance * math.cos(ankle_radians)
+    y = -distance * math.cos(math.radians(angles[1]))
+    z = -distance * math.sin(ankle_radians)
 
-    # foot relative to knee
-    foot_x = A2_LENGTH * math.cos(hip + knee)
-    foot_z = -A2_LENGTH * math.sin(hip + knee)
-
-    # total foot position
-    x = knee_x + foot_x
-    z = knee_z + foot_z
-
-    y = z * math.cos(abductor)  # Adjust y based on abductor angle
-  
-    return x,y,z
+    return x, y, z
 
 
 if __name__ == "__main__":

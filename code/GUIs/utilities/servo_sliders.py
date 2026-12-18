@@ -48,9 +48,8 @@ class ServoSliderGroup(tk.Frame):
 
     def set_all(self, values):
         for i, v in enumerate(values):
-            v = round(v)
             self.sliders[i].set(v)
-            self.labels[i].config(text=f"{self.names[i]}{v}")
+            self.labels[i].config(text=f"{self.names[i]}{round(v)}")
 
     def get_all(self):
         return [round(s.get()) for s in self.sliders]

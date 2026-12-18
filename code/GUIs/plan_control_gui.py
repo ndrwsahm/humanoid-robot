@@ -64,6 +64,26 @@ class Plan_Control_GUI(tk.Frame):
         self.selected_profile_entry = tk.Entry(self.bottom_panel, width=30)
         self.selected_profile_entry.grid(row=0, column=1, padx=10, pady=10, sticky="w")  # adjust as needed
 
+        self.transition_time = tk.DoubleVar(value=1.5)
+        tk.Label(self.bottom_panel, text="Transition time (seconds)").grid(
+            row=4, column=0, padx=10, pady=5, sticky="w"
+        )
+        self.transition_time_scale = ttk.Scale(
+            self.bottom_panel,
+            from_=0.2,
+            to=4.0,
+            orient="horizontal",
+            variable=self.transition_time
+        )
+        self.transition_time_scale.grid(row=4, column=1, padx=10, pady=5, sticky="ew")
+        self.transition_time_label = tk.Label(self.bottom_panel, text="1.5 s")
+        self.transition_time_label.grid(row=4, column=2, padx=5, pady=5)
+        self.transition_time_scale.configure(
+            command=lambda value: self.transition_time_label.config(
+                text="{:.1f} s".format(float(value))
+            )
+        )
+
         # Small text box showing files in custom_profiles folder
         self.profile_list_box = tk.Text(self.bottom_panel, width=50, height=10)
         self.profile_list_box.grid(row=1, column=1, rowspan=3, padx=10, pady=10, sticky="w")  # adjust position as needed
@@ -237,9 +257,12 @@ class Plan_Control_GUI(tk.Frame):
         filename = self.selected_profile_entry.get().strip()
 
         if not filename:
-            print("No profile selected.")
+            self.status_bar.print("No profile selected.")
             return None
         return filename
+
+    def get_transition_time(self):
+        return float(self.transition_time.get())
     
     def get_movement_click(self, movement): self.selected_button = movement
     def get_mode(self): return self.mode

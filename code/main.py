@@ -2,6 +2,7 @@ import cmd
 import sys
 import threading
 import configparser
+import time
 import numpy as np
 sys.path.insert(0, '/Users/andre/Github/humanoid-robot/code/')
 
@@ -376,11 +377,22 @@ class RobotControllerAPI:
             # Standing still
             elif button == "stand":
                 movement = build_stand_still_array(WALKING_HEIGHT)
-     
                 for step in movement:
-                    print("Sending step:", step)
-                    print("")
                     self.last_all_body_angles = self.send_body_commands(step)
+
+                if movement:
+                    stand_angles = movement[-1]
+                    manual_screen = self.screens["manual"]
+                    set_all_slider_angles(manual_screen, stand_angles[:12])
+                    set_all_slider_arm_angles(manual_screen, stand_angles[12:18])
+                    set_all_slider_head_angles(manual_screen, stand_angles[18:20])
+                    set_all_slider_pos(manual_screen, STANDING_POS)
+
+                    stand_shift_values = [FOOT_X_CENTER, 0, WALKING_HEIGHT]
+                    for index, value in enumerate(stand_shift_values):
+                        manual_screen.walking_params.sliders[index].set(value)
+                        manual_screen.walking_params._update_label(index, value)
+                    manual_screen.last_shift_values = stand_shift_values
  
             # Exit manual mode
             elif button == "exit":
@@ -462,18 +474,49 @@ class RobotControllerAPI:
         # -------------------------------
         elif self.current_screen == "plan_control":
             if button == "run_custom_profile":
-                filename = self.screens["plan_control"].get_selected_profile_path()
+                plan_screen = self.screens["plan_control"]
+                filename = plan_screen.get_selected_profile_path()
                 if filename:
+                    filename = os.path.basename(filename)
                     full_file_path = os.path.join(self.custom_profiles_folder, filename)
-                    angles = load_positions_from_ini(full_file_path)
-                    movement = build_custom_profile_from_positions(angles, 30)
+                    if not os.path.isfile(full_file_path):
+                        print_status(plan_screen, f"Profile not found: {filename}")
+                        return
 
-                    pos_num = 1
-                    for step in movement:
-                        pos_num += 1
-                        self.last_all_body_angles = self.send_body_commands(step)
+                    angles = load_positions_from_ini(full_file_path)
+                    if not angles:
+                        print_status(plan_screen, "Profile contains no valid saved positions.")
+                        return
+
+                    transition_time = plan_screen.get_transition_time()
+                    current_angles = get_all_slider_angles(plan_screen)
+                    movement = build_custom_profile_from_positions(
+                        [current_angles] + angles,
+                        transition_time
+                    )
+                    frame_count = max(2, int(round(transition_time * 20)))
+                    arm_angles = get_all_slider_arm_angles(plan_screen)
+                    head_angles = get_all_slider_head_angles(plan_screen)
+                    print_status(
+                        plan_screen,
+                        "Playing {} position(s); each transition takes {:.1f} seconds.".format(
+                            len(angles), transition_time
+                        )
+                    )
+
+                    for frame_index, step in enumerate(movement):
+                        full_pose = step[:12] + arm_angles + head_angles
+                        self.last_all_body_angles = self.send_body_commands(full_pose)
+                        set_all_slider_angles(plan_screen, step)
+                        left_pos = compute_forward_leg_kinematics(step[:6], "left")
+                        right_pos = compute_forward_leg_kinematics(step[6:12], "right")
+                        set_all_slider_pos(plan_screen, list(left_pos + right_pos))
+                        if frame_index:
+                            time.sleep(transition_time / frame_count)
+
+                    print_status(plan_screen, "Custom profile playback complete.")
                 else:
-                    print_status(self.screens[self.current_screen], "No file selected!!")
+                    print_status(plan_screen, "No profile selected.")
 
         elif self.current_screen == "calibrate_hsv":
             if button == "save":
@@ -487,7 +530,7 @@ class RobotControllerAPI:
         # -------------------------
         # DISPATCH COMMANDS
         # -------------------------------
-        if button != "none":
+        if button != "none" and button != "run_custom_profile":
             print_status(self.screens[self.current_screen], f"Running {button}...")
         action = self.dispatch.get(button)
         if action:
@@ -499,6 +542,60 @@ class RobotControllerAPI:
     # ----------------------------------------------------------
     # MAIN UPDATE LOOP (runs every frame)
     # ----------------------------------------------------------
+    def apply_manual_shift_delta(self, screen, mode):
+        shift_values = [float(slider.get()) for slider in screen.walking_params.sliders[:3]]
+        previous_values = screen.last_shift_values
+        shift_delta = [
+            shift_values[0] - previous_values[0],
+            shift_values[1] - previous_values[1],
+            shift_values[2] - previous_values[2]
+        ]
+        if not any(abs(delta) > 1e-6 for delta in shift_delta):
+            return
+
+        if mode == "Angles":
+            leg_angles = get_all_slider_angles(screen)
+            current_positions = (
+                compute_forward_leg_kinematics(leg_angles[:6], "left")
+                + compute_forward_leg_kinematics(leg_angles[6:12], "right")
+            )
+        else:
+            current_positions = get_all_slider_pos(screen)
+
+        targets = [
+            current_positions[LEFT_FOOT_X] + shift_delta[0],
+            current_positions[LEFT_FOOT_Y] + shift_delta[1],
+            current_positions[LEFT_FOOT_Z] + shift_delta[2],
+            current_positions[RIGHT_FOOT_X] + shift_delta[0],
+            current_positions[RIGHT_FOOT_Y] + shift_delta[1],
+            current_positions[RIGHT_FOOT_Z] + shift_delta[2]
+        ]
+        limits = [
+            (FOOT_X_MIN, FOOT_X_MAX),
+            (FOOT_Y_MIN, FOOT_Y_MAX),
+            (FOOT_Z_MIN, FOOT_Z_MAX),
+            (FOOT_X_MIN, FOOT_X_MAX),
+            (FOOT_Y_MIN, FOOT_Y_MAX),
+            (FOOT_Z_MIN, FOOT_Z_MAX)
+        ]
+        targets = [
+            max(minimum, min(maximum, target))
+            for target, (minimum, maximum) in zip(targets, limits)
+        ]
+
+        left_angles = compute_inverse_leg_kinematics(*targets[:3], "left")
+        right_angles = compute_inverse_leg_kinematics(*targets[3:], "right")
+        if left_angles is None or right_angles is None:
+            for index, value in enumerate(previous_values):
+                screen.walking_params.sliders[index].set(value)
+                screen.walking_params._update_label(index, value)
+            print_status(screen, "Shift ignored: target is outside the reachable leg range.")
+            return
+
+        set_all_slider_pos(screen, targets)
+        set_all_slider_angles(screen, left_angles + right_angles)
+        screen.last_shift_values = shift_values
+
     def screen_update(self):
         screen = self.screens[self.current_screen]
 
@@ -541,6 +638,9 @@ class RobotControllerAPI:
 
             # Do not initialize kinematics and sliders for non-slider screens
             if self.current_screen != "calibrate_hsv" and self.current_screen != "controller":
+                if self.current_screen == "manual":
+                    self.apply_manual_shift_delta(screen, mode)
+
                 # 2. Compute kinematics
                 if mode == "Angles":
                     leg_angles = get_all_slider_angles(screen)
