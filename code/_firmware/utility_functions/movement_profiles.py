@@ -1,6 +1,7 @@
 import os
 import sys
 import ast
+import re
 import numpy as np
 
 firmware_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -295,41 +296,66 @@ def build_stand_still_array(height):
     return all_angles
 
 def load_positions_from_ini(file_path):
+    return [
+        keyframe["angles"]
+        for keyframe in load_custom_profile_from_ini(file_path)
+    ]
+
+def load_custom_profile_from_ini(file_path, default_move_time=1.5):
     """
-    Reads a custom profile .ini file and returns a list of angle arrays.
-    Example line format:
-        Position1: [90, 45, 120, 88, 90, 110, 90, 45, 120, 88, 90, 110]
+    Reads keyframes from a profile; legacy position lines use default timing.
     """
     if not os.path.exists(file_path):
         print(f"File not found: {file_path}")
         return []
 
-    positions = []
+    keyframes = []
 
     with open(file_path, "r") as f:
         for line in f:
             line = line.strip()
+            if not line.startswith("Position"):
+                continue
 
-            # Only process lines that start with "Position"
-            if line.startswith("Position"):
-                try:
-                    # Extract the list inside brackets
-                    raw_list = line.split(":", 1)[1].strip()
-                    angle_list = ast.literal_eval(raw_list)
+            try:
+                position_text, *timing_fields = line.split("|")
+                raw_angles = position_text.split(":", 1)[1].strip()
+                angles = ast.literal_eval(raw_angles)
+                if (
+                    not isinstance(angles, list)
+                    or len(angles) != 12
+                    or not all(
+                        isinstance(angle, (int, float)) and np.isfinite(angle)
+                        for angle in angles
+                    )
+                ):
+                    raise ValueError("Position must contain 12 finite numeric angles.")
 
-                    if (
-                        isinstance(angle_list, list)
-                        and len(angle_list) == 12
-                        and all(isinstance(angle, (int, float)) for angle in angle_list)
-                    ):
-                        positions.append(angle_list)
-                    else:
-                        print(f"Invalid position data in profile: {line}")
-                except Exception as e:
-                    print(f"Error parsing line: {line}")
-                    print(e)
+                timing = {"move": float(default_move_time), "hold": 0.0}
+                for field in timing_fields:
+                    match = re.match(
+                        r"\s*(Move|Hold)\s*:\s*([0-9]*\.?[0-9]+)\s*$",
+                        field,
+                        re.IGNORECASE
+                    )
+                    if not match:
+                        raise ValueError("Invalid keyframe timing: {}".format(field))
+                    value = float(match.group(2))
+                    name = match.group(1).lower()
+                    maximum = 30.0 if name == "move" else 60.0
+                    if value > maximum:
+                        raise ValueError("{} time must be at most {} seconds.".format(name, maximum))
+                    timing[name] = value
 
-    return positions
+                keyframes.append({
+                    "angles": [float(angle) for angle in angles],
+                    "move_time": timing["move"],
+                    "hold_time": timing["hold"]
+                })
+            except (IndexError, SyntaxError, TypeError, ValueError) as error:
+                print("Error parsing profile line {!r}: {}".format(line, error))
+
+    return keyframes
 
 def build_custom_profile_from_positions(positions, transition_time=1.5):
     """

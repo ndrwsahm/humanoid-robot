@@ -1,4 +1,5 @@
 import os
+import re
 import tkinter as tk
 from tkinter import ttk
 from globals import *
@@ -28,13 +29,14 @@ class Plan_Control_GUI(tk.Frame):
         self.selected_button = "none"
         self.initialized = False
         self.no_pos_sliders = False
+        self.playback_running = False
 
         # Panels
         self.save_panel = tk.Frame(self)
         self.bottom_panel = tk.Frame(self)
 
         self.save_panel.place(x=800, y=20)  # Adjust as needed
-        self.bottom_panel.place(x=10, y=450)
+        self.bottom_panel.place(x=10, y=400)
         
         # Load servo sliders
         self.head_panel, self.left_arm_panel, self.right_arm_panel, self.left_leg_panel, self.right_leg_panel = create_servo_sliders(self)
@@ -54,38 +56,43 @@ class Plan_Control_GUI(tk.Frame):
         mode_button.grid(row=0, column=0, padx=10, pady=10, sticky="w")
 
         # Run Custom Profile Button
-        run_button = tk.Button(self.bottom_panel, text="Run Custom Profile", bg="green", fg="white", font=("Arial", 14), width=BUTTON_WIDTH, height=BUTTON_HEIGHT, command=self.run_custom_profile_button_click)
-        run_button.grid(row=1, column=0, padx=10, pady=10, sticky="w")
-        # Exit Button
+        self.run_button = tk.Button(self.bottom_panel, text="Run Custom Profile", bg="green", fg="white", font=("Arial", 14), width=BUTTON_WIDTH, height=BUTTON_HEIGHT, command=self.run_custom_profile_button_click)
+        self.run_button.grid(row=1, column=0, padx=10, pady=10, sticky="w")
+        self.stop_button = tk.Button(
+            self.bottom_panel, text="Stop Playback", bg="orange", fg="black",
+            font=("Arial", 12), width=BUTTON_WIDTH, height=BUTTON_HEIGHT,
+            command=self.stop_custom_profile_button_click, state="disabled"
+        )
+        self.stop_button.grid(row=2, column=0, padx=10, pady=10, sticky="w")
         exit_button = tk.Button(self.bottom_panel, text="Exit", bg="green", fg="white", font=("Arial", 14), width=BUTTON_WIDTH, height=BUTTON_HEIGHT, command=self.exit_button_click)
-        exit_button.grid(row=2, column=0, padx=10, pady=10, sticky="w")
+        exit_button.grid(row=3, column=0, padx=10, pady=10, sticky="w")
 
         # Single-line text box for selected profile
         self.selected_profile_entry = tk.Entry(self.bottom_panel, width=30)
         self.selected_profile_entry.grid(row=0, column=1, padx=10, pady=10, sticky="w")  # adjust as needed
 
-        self.transition_time = tk.DoubleVar(value=1.5)
-        tk.Label(self.bottom_panel, text="Transition time (seconds)").grid(
+        self.pattern_speed = tk.DoubleVar(value=1.0)
+        tk.Label(self.bottom_panel, text="Overall move speed").grid(
             row=4, column=0, padx=10, pady=5, sticky="w"
         )
-        self.transition_time_scale = ttk.Scale(
+        self.pattern_speed_scale = ttk.Scale(
             self.bottom_panel,
-            from_=0.2,
-            to=4.0,
+            from_=0.25,
+            to=2.0,
             orient="horizontal",
-            variable=self.transition_time
+            variable=self.pattern_speed
         )
-        self.transition_time_scale.grid(row=4, column=1, padx=10, pady=5, sticky="ew")
-        self.transition_time_label = tk.Label(self.bottom_panel, text="1.5 s")
-        self.transition_time_label.grid(row=4, column=2, padx=5, pady=5)
-        self.transition_time_scale.configure(
-            command=lambda value: self.transition_time_label.config(
-                text="{:.1f} s".format(float(value))
+        self.pattern_speed_scale.grid(row=4, column=1, padx=10, pady=5, sticky="ew")
+        self.pattern_speed_label = tk.Label(self.bottom_panel, text="1.0x")
+        self.pattern_speed_label.grid(row=4, column=2, padx=5, pady=5)
+        self.pattern_speed_scale.configure(
+            command=lambda value: self.pattern_speed_label.config(
+                text="{:.1f}x".format(float(value))
             )
         )
 
         # Small text box showing files in custom_profiles folder
-        self.profile_list_box = tk.Text(self.bottom_panel, width=50, height=10)
+        self.profile_list_box = tk.Text(self.bottom_panel, width=50, height=6)
         self.profile_list_box.grid(row=1, column=1, rowspan=3, padx=10, pady=10, sticky="w")  # adjust position as needed
         self.profile_list_box.config(state="normal")
         self.profile_list_box.bind("<Double-1>", self.on_profile_double_click)
@@ -101,6 +108,7 @@ class Plan_Control_GUI(tk.Frame):
         self.save_scroll.config(command=self.save_text.yview)
 
         self.save_text.grid(row=0, column=0, padx=5, pady=5)
+        self.save_text.bind("<ButtonRelease-1>", self.load_selected_position_timing)
         self.save_scroll.grid(row=0, column=0)
 
         self.status_bar = create_status_bar(self.save_panel, 5, 40, 10)
@@ -110,14 +118,29 @@ class Plan_Control_GUI(tk.Frame):
         self.save_button = tk.Button(self.save_panel, text="Save Position", bg="green", fg="white", font=("Arial", 12), width=20, command=self.save_current_position)
         self.save_button.grid(row=2, column=0, pady=10)
 
+        self.pose_move_time = tk.StringVar(value="1.0")
+        self.pose_hold_time = tk.StringVar(value="0.0")
+        timing_panel = tk.LabelFrame(self.save_panel, text="New Position Timing")
+        timing_panel.grid(row=3, column=0, padx=5, pady=(0, 10), sticky="w")
+        tk.Label(timing_panel, text="Move (s)").pack(side="left", padx=(5, 2))
+        tk.Spinbox(
+            timing_panel, from_=0.0, to=30.0, increment=0.1,
+            textvariable=self.pose_move_time, width=6
+        ).pack(side="left", padx=(0, 10))
+        tk.Label(timing_panel, text="Hold (s)").pack(side="left", padx=(0, 2))
+        tk.Spinbox(
+            timing_panel, from_=0.0, to=60.0, increment=0.1,
+            textvariable=self.pose_hold_time, width=6
+        ).pack(side="left", padx=(0, 10))
+
         self.file_name_entry = tk.Entry(self.save_panel, width=30)
-        self.file_name_entry.grid(row=3, column=0, pady=10)   # adjust as needed
+        self.file_name_entry.grid(row=4, column=0, pady=10)   # adjust as needed
 
         self.save_file_button = tk.Button(self.save_panel, text="Save to File", bg="green", fg="white", font=("Arial", 12), width=20, command=self.save_to_file)
-        self.save_file_button.grid(row=4, column=0, pady=10)
+        self.save_file_button.grid(row=5, column=0, pady=10)
 
         self.clear_saved_positions_button = tk.Button(self.save_panel, text="Clear Saved Positions", bg="green", fg="white", font=("Arial", 12), width=20, command=self.clear_saved_positions)
-        self.clear_saved_positions_button.grid(row=5, column=0, pady=10)
+        self.clear_saved_positions_button.grid(row=6, column=0, pady=10)
       
     def new(self, angles, pos):
         self.head_panel.set_all([90,90])
@@ -147,6 +170,7 @@ class Plan_Control_GUI(tk.Frame):
 
         button_actions = {
             "run_custom_profile": (True, "run_custom_profile"),
+            "stop_custom_profile": (True, "stop_custom_profile"),
             "exit": (False, self.selected_button)
         }
 
@@ -155,17 +179,42 @@ class Plan_Control_GUI(tk.Frame):
         return result
    
     def save_current_position(self):
-        # Get angles
         angles = get_all_slider_angles(self)
+        try:
+            move_time = float(self.pose_move_time.get())
+            hold_time = float(self.pose_hold_time.get())
+            if not 0 <= move_time <= 30 or not 0 <= hold_time <= 60:
+                raise ValueError
+        except ValueError:
+            self.status_bar.print("Move time must be 0-30 seconds; hold time must be 0-60 seconds.")
+            return
 
-        line = f"Position{self.position_number}: {angles}\n\n"
+        line = "Position{}: {} | Move: {:.1f} | Hold: {:.1f}\n".format(
+            self.position_number, angles, move_time, hold_time
+        )
         self.position_number += 1
-
-        # Insert into text box
+        if self.position_number == 2 and not self.save_text.get("1.0", tk.END).strip():
+            self.save_text.insert(tk.END, "# HUMANOID_PROFILE_V2\n")
         self.save_text.insert(tk.END, line)
-
-        # Auto-scroll to bottom
         self.save_text.see(tk.END)
+
+    def _selected_saved_position_line(self):
+        line_start = self.save_text.index("insert linestart")
+        line_end = self.save_text.index("insert lineend")
+        line = self.save_text.get(line_start, line_end).strip()
+        if not re.match(r"^Position\d+\s*:", line):
+            return None, None, None
+        return line_start, line_end, line
+
+    def load_selected_position_timing(self, event=None):
+        _, _, line = self._selected_saved_position_line()
+        if not line:
+            return
+
+        move_match = re.search(r"\bMove\s*:\s*([0-9]*\.?[0-9]+)", line)
+        hold_match = re.search(r"\bHold\s*:\s*([0-9]*\.?[0-9]+)", line)
+        self.pose_move_time.set(move_match.group(1) if move_match else "1.5")
+        self.pose_hold_time.set(hold_match.group(1) if hold_match else "0.0")
 
     def load_profile_list(self):
         folder = os.path.join(
@@ -188,7 +237,7 @@ class Plan_Control_GUI(tk.Frame):
             self.profile_list_box.insert(tk.END, f"No profiles found at {folder}.\n")
             return
 
-        self.profile_list_box.insert(tk.END, f"Profiles found at utilities\custom_profiles.\n\n\n")
+        self.profile_list_box.insert(tk.END, "Profiles found at utilities\\custom_profiles.\n")
         # List files
         for f in files:
             self.profile_list_box.insert(tk.END, f + "\n")
@@ -261,13 +310,19 @@ class Plan_Control_GUI(tk.Frame):
             return None
         return filename
 
-    def get_transition_time(self):
-        return float(self.transition_time.get())
-    
+    def get_pattern_speed(self):
+        return float(self.pattern_speed.get())
+
     def get_movement_click(self, movement): self.selected_button = movement
     def get_mode(self): return self.mode
     def stand_button_click(self): self.selected_button = "stand"
     def run_custom_profile_button_click(self): self.selected_button = "run_custom_profile"
+    def stop_custom_profile_button_click(self): self.selected_button = "stop_custom_profile"
+
+    def set_playback_running(self, running):
+        self.playback_running = running
+        self.run_button.config(state="disabled" if running else "normal")
+        self.stop_button.config(state="normal" if running else "disabled")
     #def save_to_file(self): self.selected_button = "save_to_file"
     def exit_button_click(self): self.selected_button = "exit"; self.close()
     def close(self): self.destroy()

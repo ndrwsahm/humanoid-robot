@@ -93,6 +93,7 @@ class RobotControllerAPI:
         self.current_screen = "startup"
         self.running = True
         self.last_steady_cam = False
+        self.profile_playback = None
 
         # Show startup screen
         self.screens[self.current_screen].pack(fill="both", expand=True)
@@ -473,7 +474,9 @@ class RobotControllerAPI:
         # Plan Control MODE EVENTS
         # -------------------------------
         elif self.current_screen == "plan_control":
-            if button == "run_custom_profile":
+            if button == "stop_custom_profile":
+                self.stop_custom_profile_playback()
+            elif button == "run_custom_profile":
                 plan_screen = self.screens["plan_control"]
                 filename = plan_screen.get_selected_profile_path()
                 if filename:
@@ -483,38 +486,16 @@ class RobotControllerAPI:
                         print_status(plan_screen, f"Profile not found: {filename}")
                         return
 
-                    angles = load_positions_from_ini(full_file_path)
-                    if not angles:
+                    keyframes = load_custom_profile_from_ini(full_file_path)
+                    if not keyframes:
                         print_status(plan_screen, "Profile contains no valid saved positions.")
                         return
 
-                    transition_time = plan_screen.get_transition_time()
-                    current_angles = get_all_slider_angles(plan_screen)
-                    movement = build_custom_profile_from_positions(
-                        [current_angles] + angles,
-                        transition_time
-                    )
-                    frame_count = max(2, int(round(transition_time * 20)))
-                    arm_angles = get_all_slider_arm_angles(plan_screen)
-                    head_angles = get_all_slider_head_angles(plan_screen)
-                    print_status(
+                    self.start_custom_profile_playback(
                         plan_screen,
-                        "Playing {} position(s); each transition takes {:.1f} seconds.".format(
-                            len(angles), transition_time
-                        )
+                        keyframes,
+                        plan_screen.get_pattern_speed()
                     )
-
-                    for frame_index, step in enumerate(movement):
-                        full_pose = step[:12] + arm_angles + head_angles
-                        self.last_all_body_angles = self.send_body_commands(full_pose)
-                        set_all_slider_angles(plan_screen, step)
-                        left_pos = compute_forward_leg_kinematics(step[:6], "left")
-                        right_pos = compute_forward_leg_kinematics(step[6:12], "right")
-                        set_all_slider_pos(plan_screen, list(left_pos + right_pos))
-                        if frame_index:
-                            time.sleep(transition_time / frame_count)
-
-                    print_status(plan_screen, "Custom profile playback complete.")
                 else:
                     print_status(plan_screen, "No profile selected.")
 
@@ -530,7 +511,7 @@ class RobotControllerAPI:
         # -------------------------
         # DISPATCH COMMANDS
         # -------------------------------
-        if button != "none" and button != "run_custom_profile":
+        if button not in ("none", "run_custom_profile", "stop_custom_profile"):
             print_status(self.screens[self.current_screen], f"Running {button}...")
         action = self.dispatch.get(button)
         if action:
@@ -596,6 +577,105 @@ class RobotControllerAPI:
         set_all_slider_angles(screen, left_angles + right_angles)
         screen.last_shift_values = shift_values
 
+    def send_profile_pose(self, screen, leg_angles):
+        arm_angles = get_all_slider_arm_angles(screen)
+        head_angles = get_all_slider_head_angles(screen)
+        full_pose = leg_angles + arm_angles + head_angles
+        self.last_all_body_angles = self.send_body_commands(full_pose)
+        set_all_slider_angles(screen, leg_angles)
+        left_pos = compute_forward_leg_kinematics(leg_angles[:6], "left")
+        right_pos = compute_forward_leg_kinematics(leg_angles[6:12], "right")
+        set_all_slider_pos(screen, list(left_pos + right_pos))
+
+    def start_custom_profile_playback(self, screen, keyframes, speed_scale):
+        if self.profile_playback is not None:
+            print_status(screen, "A custom profile is already playing.")
+            return
+        if not 0.25 <= speed_scale <= 2.0:
+            print_status(screen, "Overall move speed must be between 0.25x and 2.0x.")
+            return
+
+        self.profile_playback = {
+            "screen": screen,
+            "keyframes": keyframes,
+            "next_index": 0,
+            "current_angles": get_all_slider_angles(screen),
+            "speed_scale": speed_scale,
+            "after_id": None
+        }
+        screen.set_playback_running(True)
+        print_status(
+            screen,
+            "Playing {} position(s) at {:.1f}x move speed. Holds use their saved duration.".format(
+                len(keyframes), speed_scale
+            )
+        )
+        self.start_next_profile_transition()
+
+    def start_next_profile_transition(self):
+        playback = self.profile_playback
+        if playback is None:
+            return
+
+        if playback["next_index"] >= len(playback["keyframes"]):
+            screen = playback["screen"]
+            self.profile_playback = None
+            screen.set_playback_running(False)
+            print_status(screen, "Custom profile playback complete.")
+            return
+
+        keyframe = playback["keyframes"][playback["next_index"]]
+        playback["next_index"] += 1
+        playback["start_angles"] = list(playback["current_angles"])
+        playback["target_angles"] = keyframe["angles"]
+        playback["move_duration"] = keyframe["move_time"] / playback["speed_scale"]
+        playback["hold_duration"] = keyframe["hold_time"]
+        playback["move_started"] = time.monotonic()
+
+        if playback["move_duration"] <= 0:
+            playback["current_angles"] = list(playback["target_angles"])
+            self.send_profile_pose(playback["screen"], playback["current_angles"])
+            self.schedule_profile_hold(playback)
+        else:
+            self.profile_playback_tick()
+
+    def profile_playback_tick(self):
+        playback = self.profile_playback
+        if playback is None:
+            return
+
+        elapsed = time.monotonic() - playback["move_started"]
+        fraction = min(1.0, elapsed / playback["move_duration"])
+        angles = [
+            start + (target - start) * fraction
+            for start, target in zip(playback["start_angles"], playback["target_angles"])
+        ]
+        self.send_profile_pose(playback["screen"], angles)
+
+        if fraction >= 1.0:
+            playback["current_angles"] = list(playback["target_angles"])
+            self.schedule_profile_hold(playback)
+        else:
+            playback["after_id"] = self.root.after(50, self.profile_playback_tick)
+
+    def schedule_profile_hold(self, playback):
+        delay_ms = int(round(playback["hold_duration"] * 1000))
+        playback["after_id"] = self.root.after(
+            delay_ms, self.start_next_profile_transition
+        )
+
+    def stop_custom_profile_playback(self):
+        playback = self.profile_playback
+        if playback is None:
+            return
+
+        if playback["after_id"] is not None:
+            self.root.after_cancel(playback["after_id"])
+        screen = playback["screen"]
+        self.profile_playback = None
+        screen.set_playback_running(False)
+        print_status(screen, "Custom profile playback stopped.")
+
     def screen_update(self):
         screen = self.screens[self.current_screen]
 
@@ -637,7 +717,15 @@ class RobotControllerAPI:
             mode = screen.get_mode()
 
             # Do not initialize kinematics and sliders for non-slider screens
-            if self.current_screen != "calibrate_hsv" and self.current_screen != "controller":
+            profile_playing = (
+                self.current_screen == "plan_control"
+                and self.profile_playback is not None
+            )
+            if (
+                self.current_screen != "calibrate_hsv"
+                and self.current_screen != "controller"
+                and not profile_playing
+            ):
                 if self.current_screen == "manual":
                     self.apply_manual_shift_delta(screen, mode)
 
@@ -749,6 +837,8 @@ class RobotControllerAPI:
     # SCREEN SWITCHING
     # ----------------------------------------------------------
     def switch_screen(self, screen_name):
+        if self.profile_playback is not None and screen_name != "plan_control":
+            self.stop_custom_profile_playback()
         self.screens[self.current_screen].pack_forget()
         self.current_screen = screen_name
         self.screens[self.current_screen].pack(fill="both", expand=True)
