@@ -132,7 +132,7 @@ def build_lean_phase(direction, center_x, height, speed, leg):
         y = t
         z = height
 
-        print(y)
+        # print(y)
         leg_angles = list(compute_inverse_leg_kinematics(center_x, y, z, leg))
         arm_angles = list([90, 90, 90]) # keep arms neutral during lean
 
@@ -148,6 +148,27 @@ def combine_joint_angles(left_angles, right_angles):
         + right_angles[6:9]
         + [90, 90]
     )
+
+def append_standing_transition(movement, speed):
+    if not movement:
+        return movement
+
+    standing_pose = build_stand_still_array(WALKING_HEIGHT)[0]
+    start_pose = movement[-1]
+    frame_count = max(2, convert_speed_to_frames(speed))
+
+    for frame in range(1, frame_count + 1):
+        if frame == frame_count:
+            movement.append(standing_pose.copy())
+            continue
+
+        fraction = frame / frame_count
+        movement.append([
+            start + (target - start) * fraction
+            for start, target in zip(start_pose, standing_pose)
+        ])
+
+    return movement
 
 # TODO each function will return nth dim array of angle arrays 
 def build_walk_array(direction, height, step_length, num_steps, speed):
@@ -185,7 +206,7 @@ def build_walk_array(direction, height, step_length, num_steps, speed):
     for k in range(num_steps):
         movement_array += single_step
 
-    return movement_array
+    return append_standing_transition(movement_array, speed)
 
 def build_turn_right_array(direction, height, step_length, num_steps, speed):
     lean_left_left = build_lean_phase(LEFT, FOOT_X_CENTER-step_length/2, height, speed, "left")
@@ -215,7 +236,7 @@ def build_turn_right_array(direction, height, step_length, num_steps, speed):
     for k in range(num_steps):
         movement_array += single_step
 
-    return movement_array
+    return append_standing_transition(movement_array, speed)
 
 def build_turn_left_array(direction, height, step_length, num_steps, speed):
     lean_left_left = build_lean_phase(LEFT, FOOT_X_CENTER-step_length*1.5, height, speed, "left")
@@ -245,7 +266,7 @@ def build_turn_left_array(direction, height, step_length, num_steps, speed):
     for k in range(num_steps):
         movement_array += single_step
 
-    return movement_array
+    return append_standing_transition(movement_array, speed)
 
 def build_strife_left_array(height, num_steps):
     pass

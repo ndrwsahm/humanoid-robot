@@ -201,6 +201,17 @@ class RobotControllerAPI:
 
     def load(self): pass
 
+    def send_firmware_gait_command(self, command, step_length, num_steps, speed):
+        if not FIRMWARE_KINEMATICS or self.simulate or not self.ssh.tx_robot.connection:
+            return False
+
+        step_length_tenths = int(round(step_length * 10))
+        gait_command = "{}{:02d}{:02d}{:03d}\n".format(
+            command, step_length_tenths, num_steps, speed
+        )
+        self.ssh.tx_robot.send_user_input(gait_command)
+        return True
+
     def getConfigurationVariables(self):
         self.host_name = self.config.get("HUMANOID_VARS", "HOSTNAME")
         self.host_name_camera = self.config.get("HUMANOID_VARS", "HOSTNAME_CAMERA")
@@ -327,10 +338,7 @@ class RobotControllerAPI:
             step_length = set_step_length_val(self, self.screens["manual"].get_step_length())
 
             if button == "walk_forward":
-                if FIRMWARE_KINEMATICS:
-                    cmd = "wfw" + str(int(step_length * 10)).zfill(2) + str(num_steps) + str(speed).zfill(2)
-                    self.ssh.tx_robot.send_user_input(cmd + "\n")
-                else:
+                if not self.send_firmware_gait_command("wfw", step_length, num_steps, speed):
                     movement = build_walk_array(FORWARD, WALKING_HEIGHT, step_length, num_steps, speed)
                     for step in movement:
                         self.last_all_body_angles = self.send_body_commands(step)
@@ -345,19 +353,22 @@ class RobotControllerAPI:
                         #            print_status(self.screens[self.current_screen], f"Received response from Camera: {response}")
 
             elif button == "walk_backward":
-                movement = build_walk_array(BACKWARD, WALKING_HEIGHT, step_length, num_steps, speed)
-                for step in movement:
-                    self.last_all_body_angles = self.send_body_commands(step)
+                if not self.send_firmware_gait_command("wbw", step_length, num_steps, speed):
+                    movement = build_walk_array(BACKWARD, WALKING_HEIGHT, step_length, num_steps, speed)
+                    for step in movement:
+                        self.last_all_body_angles = self.send_body_commands(step)
             
             elif button == "turn_right":
-                movement = build_turn_right_array(FORWARD, WALKING_HEIGHT, step_length, num_steps, speed)
-                for step in movement:
-                    self.last_all_body_angles = self.send_body_commands(step)
+                if not self.send_firmware_gait_command("wfr", step_length, num_steps, speed):
+                    movement = build_turn_right_array(FORWARD, WALKING_HEIGHT, step_length, num_steps, speed)
+                    for step in movement:
+                        self.last_all_body_angles = self.send_body_commands(step)
 
             elif button == "turn_left":
-                movement = build_turn_left_array(FORWARD, WALKING_HEIGHT, step_length, num_steps, speed)
-                for step in movement:
-                    self.last_all_body_angles = self.send_body_commands(step)
+                if not self.send_firmware_gait_command("wfl", step_length, num_steps, speed):
+                    movement = build_turn_left_array(FORWARD, WALKING_HEIGHT, step_length, num_steps, speed)
+                    for step in movement:
+                        self.last_all_body_angles = self.send_body_commands(step)
 
             # Standing still
             elif button == "stand":

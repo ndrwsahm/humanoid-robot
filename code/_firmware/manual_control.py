@@ -4,6 +4,7 @@ from instruments.ssh_rx_comms import *
 from instruments.servo_utility import *
 from utility_functions.settings_parser import load_robot_settings
 from utility_functions.username_id import get_robot_id_from_username
+import traceback
 
 from utility_functions.movement_profiles import *
 
@@ -52,8 +53,8 @@ def check_special_cmd(user_input):
         return False
 
 def parse_special_cmd(user_input):
-    if len(user_input) != 8:
-        print("Error: Command must be 8 characters (e.g. wfw10599)")
+    if len(user_input) not in (8, 10):
+        print("Error: Command must be 8 or 10 characters (e.g. wfw0204096)")
         return None, None, None, None
 
     command = user_input[:3]
@@ -74,14 +75,14 @@ def parse_special_cmd(user_input):
         return directions[command], 0, 0, 0  # No step length, num_steps, or speed for stand command
 
     try:
-        # First 2 digits = step length * 10
-        step_length = int(data[:2]) / 10.0
-
-        # Third digit = number of steps
-        num_steps = int(data[2])
-
-        # Last 2 digits = speed
-        speed = int(data[3:])
+        if len(user_input) == 8:
+            step_length = int(data[:2]) / 10.0
+            num_steps = int(data[2])
+            speed = int(data[3:])
+        else:
+            step_length = int(data[:2]) / 10.0
+            num_steps = int(data[2:4])
+            speed = int(data[4:])
 
     except ValueError:
         print("Error: Invalid command format.")
@@ -108,9 +109,8 @@ if __name__ == "__main__":
     robot_id = get_robot_id_from_username()
     settings = load_robot_settings(robot_id)
     
-    # Hardcoded soft start angles
-    all_angles = settings["SOFT_START_ANGLES"] + settings["SOFT_START_ARM_ANGLES"] + settings["SOFT_START_HEAD_ANGLES"]
-    print("Setting soft start angles:", all_angles)
+    all_angles = build_stand_still_array(WALKING_HEIGHT)[0]
+    print("Setting standing angles:", all_angles)
     robot.set_all_angles(all_angles)
     print("FIRMWARE_STATUS: Manual control ready; awaiting commands.", flush=True)
 
@@ -138,23 +138,27 @@ if __name__ == "__main__":
                         print("FIRMWARE_ERROR: Invalid walking command; command ignored.", flush=True)
                         continue
 
-                    # Use onboard kinematics to generate walking movements
-                    if direction == 0:
-                        movement = build_stand_still_array(WALKING_HEIGHT)
+                    try:
+                        # The turn code selects the gait; the kinematics direction stays signed.
+                        if direction == 0:
+                            movement = build_stand_still_array(WALKING_HEIGHT)
+                        elif direction == 2:
+                            movement = build_turn_right_array(FORWARD, WALKING_HEIGHT, step_length=step_length, num_steps=num_steps, speed=speed)
+                        elif direction == 3:
+                            movement = build_turn_left_array(FORWARD, WALKING_HEIGHT, step_length=step_length, num_steps=num_steps, speed=speed)
+                        else:
+                            movement = build_walk_array(direction, WALKING_HEIGHT, step_length=step_length, num_steps=num_steps, speed=speed)
+                    except Exception as e:
+                        print("FIRMWARE_ERROR: Could not generate gait; no gait angles were sent: {}".format(e), flush=True)
+                        traceback.print_exc()
+                        continue
+
+                    try:
                         for step in movement:
                             robot.set_all_angles(step)
-                    elif direction == 2:
-                        movement = build_turn_right_array(direction, WALKING_HEIGHT, step_length=step_length, num_steps=num_steps, speed=speed)
-                        for step in movement:
-                            robot.set_all_angles(step)
-                    elif direction == 3:
-                        movement = build_turn_left_array(direction, WALKING_HEIGHT, step_length=step_length, num_steps=num_steps, speed=speed)
-                        for step in movement:
-                            robot.set_all_angles(step)
-                    else:
-                        movement = build_walk_array(direction, WALKING_HEIGHT, step_length=step_length, num_steps=num_steps, speed=speed)
-                        for step in movement:
-                            robot.set_all_angles(step)
+                    except Exception as e:
+                        print("FIRMWARE_ERROR: Gait execution stopped: {}".format(e), flush=True)
+                        traceback.print_exc()
     
             # Get offboard kinematics to generate walking movements            
             else:
