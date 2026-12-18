@@ -124,6 +124,9 @@ class RobotControllerAPI:
         # -------------------------------
         self.dispatch = {
             "ssh": lambda: self.run_connect_ssh(),
+            "ssh_both": lambda: self.run_connect_ssh(),
+            "ssh_servo": lambda: self.run_connect_servo_ssh(),
+            "ssh_camera": lambda: self.run_connect_camera_ssh(),
 
             "send": lambda: self.safe_ssh(
                 self.ssh.tx_general, "send_command",
@@ -687,17 +690,25 @@ class RobotControllerAPI:
     # Run Buttons
     # ----------------------------------------------------------
     def run_connect_ssh(self):
+        self.run_connect_servo_ssh()
+        self.run_connect_camera_ssh()
+
+    def run_connect_servo_ssh(self):
         try:
             self.ssh.tx_robot.connect_ssh()
-            self.ssh.tx_camera.connect_ssh()
-
             if self.ssh.tx_robot.connection:
                 print_status(self.screens[self.current_screen], "Successfully connected to servo control Raspberry Pi via SSH.")
                 self.screens["startup"].robot_servo_connection = True
             else:
                 print_status(self.screens[self.current_screen], "Failed to connect to servo control Raspberry Pi via SSH.")
                 self.screens["startup"].robot_servo_connection = False
+        except Exception as e:
+            self.screens["startup"].robot_servo_connection = False
+            print_status(self.screens[self.current_screen], f"Error connecting to servo control Raspberry Pi: {e}")
 
+    def run_connect_camera_ssh(self):
+        try:
+            self.ssh.tx_camera.connect_ssh()
             if self.ssh.tx_camera.connection:
                 print_status(self.screens[self.current_screen], "Successfully connected to camera Raspberry Pi via SSH.")
                 self.screens["startup"].robot_camera_connection = True
@@ -706,7 +717,8 @@ class RobotControllerAPI:
                 self.screens["startup"].robot_camera_connection = False
 
         except Exception as e:
-            print_status(self.screens[self.current_screen], f"Error occurred while connecting via SSH: {e}")
+            self.screens["startup"].robot_camera_connection = False
+            print_status(self.screens[self.current_screen], f"Error connecting to camera Raspberry Pi: {e}")
 
     # Camera TESTING
     # ----------------------------------------------------------

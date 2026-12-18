@@ -30,7 +30,7 @@ class Manual_Control_GUI(tk.Frame):
         self.initialized = False
         self.no_pos_sliders = False
 
-        self.speed = 96  # default mid-speed
+        self.speed = 35  # default mid-speed
         self.step_length = 2.0  # default mid-step length
         self.num_steps = 4 # default 1 step
 

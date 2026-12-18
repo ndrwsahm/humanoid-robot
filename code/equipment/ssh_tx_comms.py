@@ -174,7 +174,16 @@ class SSH_TX_Comms:
 
     def send_command(self, command):
         stdin, stdout, stderr = self.ssh.exec_command(command)
-        #self.print_statements.append(stdout.readlines())
+        output = stdout.read().decode("utf-8", errors="replace").strip()
+        errors = stderr.read().decode("utf-8", errors="replace").strip()
+        exit_status = stdout.channel.recv_exit_status()
+
+        self.print_statements.append(f"$ {command.strip()}")
+        if output:
+            self.print_statements.append(output)
+        if errors:
+            self.print_statements.append(f"STDERR:\n{errors}")
+        self.print_statements.append(f"Exit status: {exit_status}")
 
     def invoke_shell(self):
         try:

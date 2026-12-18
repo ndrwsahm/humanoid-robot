@@ -1,6 +1,5 @@
 import tkinter as tk
 from tkinter import ttk
-from GUIs.tool_tip_gui import ToolTip
 from GUIs.utilities.utils import *
 
 BUTTON_WIDTH = 15
@@ -95,34 +94,41 @@ class Startup_GUI(tk.Frame):
         self.username_label = tk.Label(parent, text=f"Username: {self.username}")
         self.username_label.grid(row=4, column=0)
 
-        self.ssh_button = tk.Button(
-            parent, text="SSH Connect", bg="blue", fg="white", font=("Arial", 14),
-            width=BUTTON_WIDTH, height=BUTTON_HEIGHT,
-            command=self.ssh_button_click
-        )
-        self.ssh_button.grid(row=5, column=0, pady=10)
-
-        # Small frame to isolate SSH indicators
         ssh_status_frame = tk.Frame(parent)
-        ssh_status_frame.grid(
-            row=5,
-            column=0,
-            columnspan=2,   # spans both columns
-            sticky="w",     # push it toward the right edge (between columns)
-            padx=(295, 0)    # adjust horizontal offset
+        ssh_status_frame.grid(row=5, column=0, pady=5, sticky="w")
+
+        self.ssh_button = tk.Button(
+            ssh_status_frame, text="Servo SSH", bg="blue", fg="white", font=("Arial", 12),
+            width=14, height=2,
+            command=self.ssh_servo_button_click
         )
+        self.ssh_button.grid(row=0, column=0, padx=2, pady=2)
+
+        self.ssh_camera_button = tk.Button(
+            ssh_status_frame, text="Camera SSH", bg="blue", fg="white", font=("Arial", 12),
+            width=14, height=2,
+            command=self.ssh_camera_button_click
+        )
+        self.ssh_camera_button.grid(row=1, column=0, padx=2, pady=2)
+
+        self.ssh_both_button = tk.Button(
+            ssh_status_frame, text="Both SSH", bg="blue", fg="white", font=("Arial", 12),
+            width=14, height=2,
+            command=self.ssh_both_button_click
+        )
+        self.ssh_both_button.grid(row=2, column=0, padx=2, pady=(5, 2))
         
         self.ssh_pi_camera_indicator = tk.Button(
-            ssh_status_frame, text="No SSH", bg="red", fg="white",
-            font=("Arial", 10), width=12, height=1
+            ssh_status_frame, text="Camera: No", bg="red", fg="white",
+            font=("Arial", 9), width=10, height=1
         )
-        self.ssh_pi_camera_indicator.grid(row=0, column=0, pady=5)
+        self.ssh_pi_camera_indicator.grid(row=1, column=1, padx=8, pady=1)
 
         self.ssh_pi_servo_indicator = tk.Button(
-            ssh_status_frame, text="No SSH", bg="red", fg="white",
-            font=("Arial", 10), width=12, height=1
+            ssh_status_frame, text="Servo: No", bg="red", fg="white",
+            font=("Arial", 9), width=10, height=1
         )
-        self.ssh_pi_servo_indicator.grid(row=1, column=0, pady=5)
+        self.ssh_pi_servo_indicator.grid(row=0, column=1, padx=8, pady=1)
 
     # ----------------------------------------------------------
     # CENTER COLUMN
@@ -251,94 +257,61 @@ class Startup_GUI(tk.Frame):
         ).grid(row=12, column=0, pady=BUTTON_YPADDING)
 
     def create_command_reference(self, parent):
-        tk.Label(parent, text="Pi Diagnostic Commands").grid(row=10, column=0, pady=(30,5))
+        tk.Label(parent, text="Pi Diagnostic Commands").grid(row=10, column=0, pady=(30, 5))
 
         frame = tk.Frame(parent)
         frame.grid(row=11, column=0, sticky="nsew")
 
-        # Scrollbar
-        scrollbar = tk.Scrollbar(frame)
-        scrollbar.pack(side="right", fill="y")
-
-        # Listbox
-        self.cmd_listbox = tk.Listbox(
-            frame, height=10, width=40,
-            yscrollcommand=scrollbar.set,
-            font=("Courier", 10)
-        )
-        self.cmd_listbox.pack(side="left", fill="both")
-
-        scrollbar.config(command=self.cmd_listbox.yview)
-
-        # Commands to populate
-        commands = [
-            "vcgencmd get_throttled",
-            "vcgencmd measure_temp",
-            "vcgencmd get_camera",
-            "vcgencmd get_mem gpu",
-            "vcgencmd get_mem arm",
-            "dmesg | grep -i voltage",
-            "dmesg | grep -i camera",
-            "i2cdetect -y 1",
-            "ls /dev/video*",
-            "lsusb",
-            "top",
-            "htop",
-            "free -h",
-            "df -h",
-            "sudo systemctl restart camera",
-            "sudo systemctl restart networking",
-            "sudo reboot",
-            "sudo shutdown now"
+        # Show a readable purpose alongside each exact command.
+        self.diagnostic_commands = [
+            ("System | Throttling status", "vcgencmd get_throttled"),
+            ("System | CPU temperature", "vcgencmd measure_temp"),
+            ("Camera | Camera detection", "vcgencmd get_camera"),
+            ("Memory | GPU memory", "vcgencmd get_mem gpu"),
+            ("Memory | ARM memory", "vcgencmd get_mem arm"),
+            ("Logs | Voltage warnings", "dmesg | grep -i voltage"),
+            ("Logs | Camera warnings", "dmesg | grep -i camera"),
+            ("I2C | Scan bus 1", "i2cdetect -y 1"),
+            ("Camera | Video devices", "ls /dev/video*"),
+            ("USB | Connected devices", "lsusb"),
+            ("Processes | CPU snapshot", "top -b -n 1"),
+            ("Processes | Memory snapshot",
+             "ps -eo pid,comm,%cpu,%mem --sort=-%cpu | head"),
+            ("Memory | Usage", "free -h"),
+            ("Storage | Disk usage", "df -h"),
+            ("Service | Restart camera", "sudo systemctl restart camera"),
+            ("Network | Restart networking", "sudo systemctl restart networking"),
+            ("System | Reboot Pi", "sudo reboot"),
+            ("System | Shut down Pi", "sudo shutdown now")
         ]
 
-        # Descriptions for each command (can be used for tooltips or a reference section)
-        descriptions = {
-            "vcgencmd get_throttled": "Shows undervoltage and throttling flags.",
-            "vcgencmd measure_temp": "Reads CPU temperature.",
-            "vcgencmd get_camera": "Checks if the camera module is detected and enabled.",
-            "vcgencmd get_mem gpu": "Shows GPU memory allocation.",
-            "vcgencmd get_mem arm": "Shows ARM CPU memory allocation.",
-            "dmesg | grep -i voltage": "Searches system logs for voltage warnings.",
-            "dmesg | grep -i camera": "Searches logs for camera errors.",
-            "i2cdetect -y 1": "Scans I²C bus for connected devices.",
-            "ls /dev/video*": "Lists available video devices.",
-            "lsusb": "Lists USB devices.",
-            "top": "Shows real-time CPU and memory usage.",
-            "htop": "Improved system monitor (if installed).",
-            "free -h": "Shows RAM usage in human-readable format.",
-            "df -h": "Shows disk usage.",
-            "sudo systemctl restart camera": "Restarts the camera service.",
-            "sudo systemctl restart networking": "Restarts networking services.",
-            "sudo reboot": "Reboots the Raspberry Pi.",
-            "sudo shutdown now": "Shuts down the Raspberry Pi immediately."
-        }
+        scrollbar = tk.Scrollbar(frame)
+        scrollbar.pack(side="right", fill="y")
+        horizontal_scrollbar = tk.Scrollbar(frame, orient="horizontal")
+        horizontal_scrollbar.pack(side="bottom", fill="x")
 
-        for cmd in commands:
-            self.cmd_listbox.insert(tk.END, cmd)
+        self.cmd_listbox = tk.Listbox(
+            frame, height=10, width=55,
+            yscrollcommand=scrollbar.set,
+            xscrollcommand=horizontal_scrollbar.set,
+            font=("Arial", 9),
+            activestyle="dotbox",
+            exportselection=False
+        )
+        self.cmd_listbox.pack(side="left", fill="both", expand=True)
 
-        # Attach tooltips to each listbox item
-        for i, cmd in enumerate(commands):
-            item_id = self.cmd_listbox  # listbox itself is the widget
-            ToolTip(item_id, descriptions.get(cmd, "No description available"))
+        scrollbar.config(command=self.cmd_listbox.yview)
+        horizontal_scrollbar.config(command=self.cmd_listbox.xview)
 
-                # Optional: click-to-copy behavior
-        def copy_command(event):
-            selection = self.cmd_listbox.get(tk.ACTIVE)
-            self.cmd_line_arg.set(selection)
+        for label, _ in self.diagnostic_commands:
+            self.cmd_listbox.insert(tk.END, label)
 
-        self.cmd_listbox.bind("<Double-Button-1>", copy_command)
+        self.cmd_listbox.bind("<Double-Button-1>", self.copy_selected_command)
 
-        def on_motion(event):
-            index = self.cmd_listbox.nearest(event.y)
-            if 0 <= index < len(commands):
-                cmd = commands[index]
-                tooltip.text = descriptions.get(cmd, "")
-            else:
-                tooltip.text = ""
-
-        tooltip = ToolTip(self.cmd_listbox, "")
-        self.cmd_listbox.bind("<Motion>", on_motion)
+    def copy_selected_command(self, event=None):
+        selection = self.cmd_listbox.curselection()
+        if selection:
+            self.cmd_line_arg.set(self.diagnostic_commands[selection[0]][1])
     
     def create_status_bar(self, parent):
         # ----------------------------------------------------------
@@ -397,28 +370,31 @@ class Startup_GUI(tk.Frame):
         # Update SSH indicator
         if self.robot_servo_connection:
             self.ssh_pi_servo_indicator.config(
-                text=f"Servo Pi",
+                text="Servo: Yes",
                 bg="green"
             )
         else:
             self.ssh_pi_servo_indicator.config(
-                text="No SSH",
+                text="Servo: No",
                 bg="red"
             )
 
         if self.robot_camera_connection:
             self.ssh_pi_camera_indicator.config(
-                text=f"Camera Pi",
+                text="Camera: Yes",
                 bg="green"
             )
         else:
             self.ssh_pi_camera_indicator.config(
-                text="No SSH",
+                text="Camera: No",
                 bg="red"
             )
 
         button_actions = {
             "ssh": (True, "ssh"),
+            "ssh_both": (True, "ssh_both"),
+            "ssh_servo": (True, "ssh_servo"),
+            "ssh_camera": (True, "ssh_camera"),
             #"nrf": (True, "nrf"),
             "send": (True, "send"),
             "uninstall_firmware": (True, "uninstall_firmware"),
@@ -494,6 +470,9 @@ class Startup_GUI(tk.Frame):
         self.exit_application = True
 
     def ssh_button_click(self): self.selected_button = "ssh"
+    def ssh_both_button_click(self): self.selected_button = "ssh_both"
+    def ssh_servo_button_click(self): self.selected_button = "ssh_servo"
+    def ssh_camera_button_click(self): self.selected_button = "ssh_camera"
     def calibrate_servos_button_click(self): self.selected_button = "calibrate_servos"
     def pwm_calibrate_servos_button_click(self): self.selected_button = "pwm_calibrate_servos"
     def calibrate_hsv_button_click(self): self.selected_button = "calibrate_hsv"
