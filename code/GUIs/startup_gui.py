@@ -41,40 +41,46 @@ class Startup_GUI(tk.Frame):
     def load_widgets(self):
 
         left = tk.Frame(self)
-        left.grid(row=0, column=0, sticky="n", padx=20, pady=5)
+        left.grid(row=0, column=0, rowspan=2, sticky="n", padx=10, pady=5)
 
         center = tk.Frame(self)
-        center.grid(row=0, column=1, sticky="n", padx=20, pady=5)
+        center.grid(row=0, column=1, sticky="n", padx=10, pady=5)
 
         right = tk.Frame(self)
-        right.grid(row=0, column=2, sticky="n", padx=20, pady=5)
+        right.grid(row=0, column=2, sticky="n", padx=10, pady=5)
+
+        bottom = tk.Frame(self)
+        bottom.grid(row=1, column=1, columnspan=2, sticky="nsew", padx=10, pady=5)
 
         left.grid_propagate(False)
         center.grid_propagate(False)
         right.grid_propagate(False)
+        bottom.grid_propagate(False)
 
         left.config(width=500, height=self.height-50)
-        center.config(width=340, height=self.height-50)
-        right.config(width=440, height=self.height-50)
+        center.config(width=500, height=470)
+        right.config(width=400, height=470)
+        bottom.config(width=900, height=210)
 
         self.create_pi_selector(left)
         self.create_ssh_section(left)
+        self.create_command_reference(left)
+        self.create_command_entry(left)
 
         self.create_firmware_buttons(center)
-        self.create_command_entry(center)
 
         self.create_simulate_scale(right)
         #self.create_recal_scale(right)
         #self.create_nrf_buttons(right)
         self.create_mode_buttons(right)
         self.create_firmware_crc_box(left)
-        self.create_command_reference(left)
-        tk.Label(right, text="Status Output").grid(
-            row=13, column=0, columnspan=2, pady=(12, 4), sticky="w"
+        tk.Label(bottom, text="Status Output").grid(
+            row=0, column=0, pady=(0, 4), sticky="w"
         )
-        self.status_bar = create_status_bar(right, 9, 48, 9)
-        self.status_bar.grid(row=14, column=0, columnspan=2, sticky="nsew")
-        right.grid_rowconfigure(14, weight=1)
+        self.status_bar = create_status_bar(bottom, 9, 100, 9)
+        self.status_bar.grid(row=1, column=0, sticky="nsew")
+        bottom.grid_rowconfigure(1, weight=1)
+        bottom.grid_columnconfigure(0, weight=1)
 
     # ----------------------------------------------------------
     # LEFT COLUMN
@@ -173,8 +179,13 @@ class Startup_GUI(tk.Frame):
     # CENTER COLUMN
     # ----------------------------------------------------------
     def create_firmware_buttons(self, parent):
-        self.file_path_label = tk.Label(parent, text=f"File Location: {self.location}")
-        self.file_path_label.grid(row=0, column=0, pady=(0,10))
+        self.file_path_label = tk.Label(
+            parent,
+            text=f"File Location: {self.location}",
+            wraplength=480,
+            justify="left"
+        )
+        self.file_path_label.grid(row=0, column=0, columnspan=2, pady=(0,10), sticky="w")
 
         buttons = [
             ("Install Firmware", self.firmware_button_click),
@@ -185,25 +196,32 @@ class Startup_GUI(tk.Frame):
             ("Reboot Pi", self.run_reboot_button_click),
         ]
 
-        for i, (text, cmd) in enumerate(buttons, start=1):
+        for i, (text, cmd) in enumerate(buttons):
+            row = 1 + i // 2
+            if row >= 3:
+                row += 1
+            column = i % 2
             tk.Button(
                 parent, text=text, bg="blue", fg="white", font=("Arial", 12),
-                width=BUTTON_WIDTH, height=BUTTON_HEIGHT,
+                width=14, height=BUTTON_HEIGHT,
                 command=cmd
-            ).grid(row=i, column=0, pady=5)
+            ).grid(row=row, column=column, padx=4, pady=5, sticky="ew")
+            parent.grid_columnconfigure(column, weight=1)
+        parent.grid_rowconfigure(3, minsize=24)
 
     def create_command_entry(self, parent):
-        tk.Label(parent, text="Command Line Argument").grid(row=10, column=0, pady=(20,5))
+        tk.Label(parent, text="Command Line Argument").grid(
+            row=12, column=0, pady=(8, 3), sticky="w"
+        )
 
         self.cmd_line_arg = tk.StringVar()
-        #tk.Entry(parent, textvariable=self.cmd_line_arg, font=("Arial", 14)).grid(row=11, column=0)
         self.cmd_line_entry = tk.Entry(parent, textvariable=self.cmd_line_arg, font=("Arial", 14))
-        self.cmd_line_entry.grid(row=11, column=0)
+        self.cmd_line_entry.grid(row=13, column=0, sticky="ew")
 
         tk.Button(
             parent, text="Send", bg="blue", fg="white", 
             width=10, command=self.send_button_click
-        ).grid(row=12, column=0, pady=5)
+        ).grid(row=14, column=0, pady=5, sticky="w")
 
     # ----------------------------------------------------------
     # RIGHT COLUMN
@@ -296,7 +314,7 @@ class Startup_GUI(tk.Frame):
         ).grid(row=12, column=0, pady=BUTTON_YPADDING)
 
     def create_command_reference(self, parent):
-        tk.Label(parent, text="Pi Diagnostic Commands").grid(row=10, column=0, pady=(30, 5))
+        tk.Label(parent, text="Pi Diagnostic Commands").grid(row=10, column=0, pady=(15, 5))
 
         frame = tk.Frame(parent)
         frame.grid(row=11, column=0, sticky="nsew")
@@ -330,7 +348,7 @@ class Startup_GUI(tk.Frame):
         horizontal_scrollbar.pack(side="bottom", fill="x")
 
         self.cmd_listbox = tk.Listbox(
-            frame, height=15, width=58,
+            frame, height=9, width=58,
             yscrollcommand=scrollbar.set,
             xscrollcommand=horizontal_scrollbar.set,
             font=("Arial", 9),

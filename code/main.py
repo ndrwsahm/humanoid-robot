@@ -586,6 +586,59 @@ class RobotControllerAPI:
         set_all_slider_angles(screen, left_angles + right_angles)
         screen.last_shift_values = shift_values
 
+    def apply_controller_shift_delta(self, screen):
+        shift_values = list(screen.get_shift_values())
+        previous_values = screen.last_shift_values
+        shift_delta = [
+            current - previous
+            for current, previous in zip(shift_values, previous_values)
+        ]
+        if not any(abs(delta) > 1e-6 for delta in shift_delta):
+            return
+
+        body_angles = self.last_all_body_angles
+        current_positions = (
+            compute_forward_leg_kinematics(body_angles[:6], "left")
+            + compute_forward_leg_kinematics(body_angles[9:15], "right")
+        )
+        targets = [
+            current_positions[LEFT_FOOT_X] + shift_delta[0],
+            current_positions[LEFT_FOOT_Y] + shift_delta[1],
+            current_positions[LEFT_FOOT_Z] + shift_delta[2],
+            current_positions[RIGHT_FOOT_X] + shift_delta[0],
+            current_positions[RIGHT_FOOT_Y] + shift_delta[1],
+            current_positions[RIGHT_FOOT_Z] + shift_delta[2]
+        ]
+        limits = [
+            (FOOT_X_MIN, FOOT_X_MAX),
+            (FOOT_Y_MIN, FOOT_Y_MAX),
+            (FOOT_Z_MIN, FOOT_Z_MAX),
+            (FOOT_X_MIN, FOOT_X_MAX),
+            (FOOT_Y_MIN, FOOT_Y_MAX),
+            (FOOT_Z_MIN, FOOT_Z_MAX)
+        ]
+        targets = [
+            max(minimum, min(maximum, target))
+            for target, (minimum, maximum) in zip(targets, limits)
+        ]
+
+        left_angles = compute_inverse_leg_kinematics(*targets[:3], "left")
+        right_angles = compute_inverse_leg_kinematics(*targets[3:], "right")
+        if left_angles is None or right_angles is None:
+            screen.reset_shift_values(previous_values)
+            print_status(
+                screen,
+                "Controller shift ignored: target is outside the reachable leg range."
+            )
+            return
+
+        full_body_angles = (
+            left_angles + body_angles[6:9]
+            + right_angles + body_angles[15:18]
+        )
+        self.last_all_body_angles = self.send_body_commands(full_body_angles)
+        screen.last_shift_values = shift_values
+
     def send_profile_pose(self, screen, leg_angles):
         arm_angles = get_all_slider_arm_angles(screen)
         head_angles = get_all_slider_head_angles(screen)
@@ -827,7 +880,10 @@ class RobotControllerAPI:
                 else:
                     print_status(self.screens[self.current_screen], f"Received response from Camera: {response}")
        """
-        return screen.gui_update()
+        result = screen.gui_update()
+        if self.current_screen == "controller":
+            self.apply_controller_shift_delta(screen)
+        return result
 
     # ----------------------------------------------------------
     # DRAW (optional per-screen drawing)

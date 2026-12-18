@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import ttk
 from PIL import Image, ImageTk
 import pygame as pg
+import time
 from globals import *
 
 from GUIs.utilities.utils import *
@@ -15,10 +16,10 @@ BUTTON_WIDTH = 15
 BUTTON_HEIGHT = 2
 
 BUTTON_NAMES = {
-    0: (True, "walk_backward"),
+    0: (True, "A"),
     1: (True, "B"),
     2: (True, "X"),
-    3: (True, "walk_forward"),
+    3: (True, "Y"),
     4: (True, "LB"),
     5: (True, "RB") ,
     6: (True, "camera"),
@@ -43,6 +44,15 @@ class Controller_Mode_GUI(tk.Frame):
         self.selected_button = "none"
         self.last_button = "none"
         self.key_pressed = None
+        self.shift_forward = 0.0
+        self.shift_weight = 0.0
+        self.shift_height = WALKING_HEIGHT
+        self.last_shift_values = [0.0, 0.0, WALKING_HEIGHT]
+        self.left_trigger = 0.0
+        self.right_trigger = 0.0
+        self.shift_deadzone = 0.15
+        self.height_shift_rate = 5.0
+        self.last_input_update = time.monotonic()
 
         self.canvas = tk.Canvas(self, width=500, height=400)
         self.canvas.pack(anchor=tk.NW)
@@ -198,10 +208,27 @@ class Controller_Mode_GUI(tk.Frame):
             if self.exit_application:
                 return False, self.selected_button
 
-            # Gets button press
+            # Process controller buttons, D-pad, and analog controls.
             self.button = self.events()
-            self.draw_button_press(self.button)
-            result = BUTTON_NAMES.get(self.button, (True, "none"))
+            if isinstance(self.button, int):
+                self.draw_button_press(self.button)
+                result = BUTTON_NAMES.get(self.button, (True, "none"))
+            elif self.button:
+                result = (True, self.button)
+            else:
+                result = (True, "none")
+
+            now = time.monotonic()
+            elapsed = min(now - self.last_input_update, 0.1)
+            self.last_input_update = now
+            trigger_delta = self.right_trigger - self.left_trigger
+            self.shift_height = max(
+                SHIFT_HEIGTH_MIN,
+                min(
+                    SHIFT_HEIGTH_MAX,
+                    self.shift_height + trigger_delta * self.height_shift_rate * elapsed
+                )
+            )
             
             # Resets 
             self.selected_button = "none" # Reset after handling
@@ -210,7 +237,7 @@ class Controller_Mode_GUI(tk.Frame):
             return result
         
     def events(self):
-        button = None
+        action = None
         for event in pg.event.get():
             if event.type == pg.QUIT:
                 self.quit()
@@ -222,10 +249,49 @@ class Controller_Mode_GUI(tk.Frame):
 
             if event.type == pg.JOYBUTTONDOWN:
                 self.controller_number = event.joy  
-                button = event.button
+                action = event.button
                 print(f"Controller {self.controller_number} button pressed: {event.button}")
-    
-        return button
+            elif event.type == pg.JOYHATMOTION:
+                hat_x, hat_y = event.value
+                if hat_y > 0:
+                    action = "walk_forward"
+                elif hat_y < 0:
+                    action = "walk_backward"
+                elif hat_x < 0:
+                    action = "turn_left"
+                elif hat_x > 0:
+                    action = "turn_right"
+            elif event.type == pg.JOYAXISMOTION:
+                joystick = self.controllers.get(event.joy)
+                if joystick is None:
+                    continue
+                if event.axis == 2:
+                    value = event.value
+                    if abs(value) < self.shift_deadzone:
+                        value = 0.0
+                    self.shift_weight = value * max(
+                        abs(SHIFT_WEIGTH_MIN), abs(SHIFT_WEIGTH_MAX)
+                    )
+                elif event.axis == 3:
+                    value = event.value
+                    if abs(value) < self.shift_deadzone:
+                        value = 0.0
+                    self.shift_forward = -value * max(
+                        abs(SHIFT_FORWARD_MIN), abs(SHIFT_FORWARD_MAX)
+                    )
+                elif event.axis == 4:
+                    self.left_trigger = max(0.0, min(1.0, (event.value + 1.0) / 2.0))
+                elif event.axis == 5:
+                    self.right_trigger = max(0.0, min(1.0, (event.value + 1.0) / 2.0))
+
+        return action
+
+    def get_shift_values(self):
+        return self.shift_forward, self.shift_weight, self.shift_height
+
+    def reset_shift_values(self, values):
+        self.shift_forward, self.shift_weight, self.shift_height = values
+        self.last_shift_values = list(values)
     
     def close(self):
         self.destroy()
