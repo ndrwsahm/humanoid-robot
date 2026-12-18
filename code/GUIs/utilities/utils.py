@@ -1,9 +1,33 @@
 import tkinter as tk
+import getpass
+import re 
+
 from GUIs.utilities.servo_sliders import ServoSliderGroup
 from GUIs.utilities.utility_sliders import LabeledSliderGroup
 from GUIs.utilities.status_bar import *
 
-from globals import *
+try:
+    from globals import *
+except ImportError:
+    username = getpass.getuser()
+    print(username)
+    match = re.search(r'\d+', username)
+
+    if match:
+        number = int(match.group())
+        print(number)   # 56
+        ID = number
+
+from _firmware.utility_functions.settings_parser import load_robot_settings
+
+settings = load_robot_settings(ID)
+
+WALKING_HEIGHT = settings["WALKING_HEIGHT"]
+FOOT_X_CENTER = settings["FOOT_X_CENTER"]
+FOOT_Y_SWING = settings["FOOT_Y_SWING"]
+FOOT_Y_PUSH = settings["FOOT_Y_PUSH"]
+STEP_HEIGHT = settings["STEP_HEIGHT"]
+
 
 DRAW_DEBUG_BOXES = False
 

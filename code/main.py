@@ -1,3 +1,4 @@
+import cmd
 import sys
 import threading
 import configparser
@@ -23,8 +24,8 @@ from equipment.ssh_manager import *
 from globals import *
 
 # Import utilities
-from utilities.kinematics import *
-from utilities.movement_profiles import *
+from _firmware.utility_functions.kinematics_pi import *
+from _firmware.utility_functions.movement_profiles import *
 from utilities.camera_receiver import CameraReceiver
 from utilities.write_to_file import *
 
@@ -324,10 +325,22 @@ class RobotControllerAPI:
             step_length = set_step_length_val(self, self.screens["manual"].get_step_length())
 
             if button == "walk_forward":
-                movement = build_walk_array(FORWARD, WALKING_HEIGHT, step_length, num_steps, speed)
-                for step in movement:
-                    self.last_all_body_angles = self.send_body_commands(step)
-                    #user_input = input("Press Enter to continue to the next step or type 'exit' to stop: ")
+                if FIRMWARE_KINEMATICS:
+                    cmd = "wfw" + str(int(step_length * 10)).zfill(2) + str(num_steps) + str(speed).zfill(2)
+                    self.ssh.tx_robot.send_user_input(cmd)
+                else:
+                    movement = build_walk_array(FORWARD, WALKING_HEIGHT, step_length, num_steps, speed)
+                    for step in movement:
+                        self.last_all_body_angles = self.send_body_commands(step)
+                        user_input = input("Press Enter to continue to the next step or type 'exit' to stop: ")
+
+                        #if self.ssh.tx_robot.connection:
+                        #    response = self.ssh.tx_robot.receive_response()
+                        #    if response:
+                        #        if self.get_imu_data_readback(self.screens[self.current_screen], response):
+                        #            pass
+                        #        else:
+                        #            print_status(self.screens[self.current_screen], f"Received response from Camera: {response}")
 
             elif button == "walk_backward":
                 movement = build_walk_array(BACKWARD, WALKING_HEIGHT, step_length, num_steps, speed)
@@ -920,6 +933,7 @@ class RobotControllerAPI:
         movement = build_stand_still_array(WALKING_HEIGHT)
         for step in movement:
             self.last_all_leg_angles = self.send_leg_commands(step)
+            user_response = input("Press any key to continue to the next step, or type 'exit' to stop the AI test: ")
 
         while ai_is_running:
             if self.receiver.received_data_frame is None:

@@ -16,8 +16,8 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 try:
-    import movement_profiles
-    import kinematics
+    import _firmware.utility_functions.movement_profiles
+    import _firmware.utility_functions.kinematics_pi as kinematics
     from globals import *
 except Exception as e:
     print("Import error. Make sure this script is in the project root or PROJECT_ROOT is correct.")

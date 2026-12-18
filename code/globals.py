@@ -1,29 +1,7 @@
-import os
-import configparser
-
 # PUT GLOBAL ID HERE ====================
 ID = 39
 # ====================================
-
-# Load configuration file
-main_folder = os.path.dirname(__file__)
-filename = "configuration.ini"
-configuration_folder = os.path.join(main_folder, 'configurations')
-id_folder = os.path.join(configuration_folder, str(ID))
-full_file_path = os.path.join(id_folder, filename)
-
-config = configparser.ConfigParser()
-config.read(full_file_path)
-
-# Set global variables from configuration file
-FOOT_X_CENTER = config.getfloat("HUMANOID_VARS", "foot_x_center")
-FOOT_Y_SWING = config.getfloat("HUMANOID_VARS", "foot_y_swing")
-FOOT_Y_PUSH = config.getfloat("HUMANOID_VARS", "foot_y_push")
-
-WALKING_HEIGHT = config.getfloat("HUMANOID_VARS", "walking_height")
-
-DEFAULT_SPEED = config.getfloat("HUMANOID_VARS", "speed")
-DEFAULT_STEP_LENGTH = config.getfloat("HUMANOID_VARS", "step_length")
+FIRMWARE_KINEMATICS = True
 
 # Global variables
 ACCELEROMETER = 'accelerometer'

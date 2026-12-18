@@ -111,6 +111,15 @@ def load_robot_settings(robot_id):
         )
     ] 
 
+    walking_height =  config.getfloat("walk_settings", "WALKING_HEIGHT")
+    foot_x_center = config.getfloat("walk_settings", "FOOT_X_CENTER")
+    foot_y_swing = config.getfloat("walk_settings", "FOOT_Y_SWING")
+    foot_y_push = config.getfloat("walk_settings", "FOOT_Y_PUSH")
+    
+    step_height = config.getfloat("walk_settings", "STEP_HEIGHT")
+    speed = config.getfloat("walk_settings", "SPEED")
+    step_length = config.getfloat("walk_settings", "STEP_LENGTH")
+
     return {
         "A1_LENGTH": a1_length,
         "A2_LENGTH": a2_length,
@@ -135,5 +144,12 @@ def load_robot_settings(robot_id):
         "LEFT_PULSE_WIDTH_SETTINGS": left_pulse_width_settings,
         "RIGHT_PULSE_WIDTH_SETTINGS": right_pulse_width_settings,
         "CAMERA_PINS": camera_pins,
-        "IMU_DEFAULTS": imu_default_settings
+        "IMU_DEFAULTS": imu_default_settings,
+        "WALKING_HEIGHT": walking_height,
+        "FOOT_X_CENTER": foot_x_center,
+        "FOOT_Y_SWING": foot_y_swing,
+        "FOOT_Y_PUSH": foot_y_push,
+        "STEP_HEIGHT": step_height,
+        "SPEED": speed,
+        "STEP_LENGTH": step_length
     }

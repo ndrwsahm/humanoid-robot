@@ -5,6 +5,8 @@ from instruments.servo_utility import *
 from utility_functions.settings_parser import load_robot_settings
 from utility_functions.username_id import get_robot_id_from_username
 
+from utility_functions.movement_profiles import *
+
 running = True
 DEBUG_PRINT_STATEMENT = False
 
@@ -38,8 +40,54 @@ def check_special_cmd(user_input):
         return True
     elif command == "scn":
         return True
+    elif command == "wfw":
+        return True
+    elif command == "wbw":
+        return True
+    elif command == "wfl":
+        return True
+    elif command == "wfr":
+        return True
     else:
         return False
+
+def parse_special_cmd(user_input):
+    if len(user_input) != 8:
+        print("Error: Command must be 8 characters (e.g. wfw10599)")
+        return None, None, None, None
+
+    command = user_input[:3]
+    data = user_input[3:]
+
+    directions = {
+        "wfw": 1,
+        "wbw": -1,
+        "wfr": 2,
+        "wfl": 3,
+        "std": 0
+    }
+
+    if command not in directions:
+        print(f"Error: Unknown command '{command}'")
+        return None, None, None, None
+    elif command == "std":
+        return directions[command], 0, 0, 0  # No step length, num_steps, or speed for stand command
+
+    try:
+        # First 2 digits = step length * 10
+        step_length = int(data[:2]) / 10.0
+
+        # Third digit = number of steps
+        num_steps = int(data[2])
+
+        # Last 2 digits = speed
+        speed = int(data[3:])
+
+    except ValueError:
+        print("Error: Invalid command format.")
+        return None, None, None, None
+
+    return directions[command], step_length, num_steps, speed
     
 if __name__ == "__main__":
     print("Hello User!")
@@ -81,6 +129,28 @@ if __name__ == "__main__":
                     robot.set_steady_camera(True)
                 elif user_input == "scn":
                     robot.set_steady_camera(False)
+                else:
+                    direction, step_length, num_steps, speed = parse_special_cmd(user_input)
+                
+                    # Use onboard kinematics to generate walking movements
+                    if direction == 0:
+                        movement = build_stand_still_array(WALKING_HEIGHT)
+                        for step in movement:
+                            robot.set_all_angles(step)
+                    elif direction == 2:
+                        movement = build_turn_right_array(direction, WALKING_HEIGHT, step_length=step_length, num_steps=num_steps, speed=speed)
+                        for step in movement:
+                            robot.set_all_angles(step)
+                    elif direction == 3:
+                        movement = build_turn_left_array(direction, WALKING_HEIGHT, step_length=step_length, num_steps=num_steps, speed=speed)
+                        for step in movement:
+                            robot.set_all_angles(step)
+                    else:
+                        movement = build_walk_array(direction, WALKING_HEIGHT, step_length=step_length, num_steps=num_steps, speed=speed)
+                        for step in movement:
+                            robot.set_all_angles(step)
+    
+            # Get offboard kinematics to generate walking movements            
             else:
                 print(f"User Input {user_input}")
                 servo, angle = parse_user_input(user_input)
