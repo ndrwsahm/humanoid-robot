@@ -155,7 +155,6 @@ class PWM_Calibrate_Servos_GUI(tk.Frame):
 
     def exit_button_click(self):
         self.selected_button = "exit"
-        self.destroy()
 
     def get_mode(self): return self.mode
     # ----------------------------------------------------------

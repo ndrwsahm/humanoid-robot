@@ -49,18 +49,13 @@ class Startup_GUI(tk.Frame):
         right = tk.Frame(self)
         right.grid(row=0, column=2, sticky="n", padx=20, pady=5)
 
-        bottom = tk.Frame(self)
-        bottom.grid(row=1, column=0, columnspan=3, padx=20, pady=0)
-
         left.grid_propagate(False)
         center.grid_propagate(False)
         right.grid_propagate(False)
-        bottom.grid_propagate(False)
 
-        left.config(width=400, height=self.height-250)
-        center.config(width=400, height=self.height-250)
-        right.config(width=400, height=self.height-250)
-        bottom.config(width=self.width-200, height=200)
+        left.config(width=500, height=self.height-50)
+        center.config(width=340, height=self.height-50)
+        right.config(width=440, height=self.height-50)
 
         self.create_pi_selector(left)
         self.create_ssh_section(left)
@@ -72,10 +67,14 @@ class Startup_GUI(tk.Frame):
         #self.create_recal_scale(right)
         #self.create_nrf_buttons(right)
         self.create_mode_buttons(right)
+        self.create_firmware_crc_box(left)
         self.create_command_reference(left)
-        #self.create_status_bar(bottom)
-        self.status_bar = create_status_bar(bottom, 10, 140, 10)
-        self.status_bar.grid(row=0, column=0, sticky="nsew")
+        tk.Label(right, text="Status Output").grid(
+            row=13, column=0, columnspan=2, pady=(12, 4), sticky="w"
+        )
+        self.status_bar = create_status_bar(right, 9, 48, 9)
+        self.status_bar.grid(row=14, column=0, columnspan=2, sticky="nsew")
+        right.grid_rowconfigure(14, weight=1)
 
     # ----------------------------------------------------------
     # LEFT COLUMN
@@ -129,6 +128,46 @@ class Startup_GUI(tk.Frame):
             font=("Arial", 9), width=10, height=1
         )
         self.ssh_pi_servo_indicator.grid(row=0, column=1, padx=8, pady=1)
+
+    def create_firmware_crc_box(self, parent):
+        frame = tk.LabelFrame(parent, text="Firmware CRC32")
+        frame.grid(row=6, column=0, padx=2, pady=(8, 0), sticky="w")
+
+        tk.Label(frame, text="Pi").grid(row=0, column=0, padx=4, sticky="w")
+        tk.Label(frame, text="Local").grid(row=0, column=1, padx=4)
+        tk.Label(frame, text="Remote").grid(row=0, column=2, padx=4)
+        tk.Label(frame, text="Status").grid(row=0, column=3, padx=4)
+
+        self.firmware_crc_labels = {}
+        for row, target in enumerate(("servo", "camera"), start=1):
+            tk.Label(frame, text=target.title()).grid(
+                row=row, column=0, padx=4, sticky="w"
+            )
+            local_label = tk.Label(frame, text="--------", width=10)
+            local_label.grid(row=row, column=1, padx=4)
+            remote_label = tk.Label(frame, text="--------", width=10)
+            remote_label.grid(row=row, column=2, padx=4)
+            status_label = tk.Label(frame, text="Not checked", width=12)
+            status_label.grid(row=row, column=3, padx=4)
+            self.firmware_crc_labels[target] = (
+                local_label, remote_label, status_label
+            )
+
+    def update_firmware_crc(self, target, local_crc=None, remote_crc=None, error=None):
+        local_label, remote_label, status_label = self.firmware_crc_labels[target]
+        local_label.config(text=local_crc or "--------")
+        remote_label.config(text=remote_crc or "--------")
+
+        if error:
+            status_label.config(text="Error", fg="red")
+        elif local_crc and remote_crc:
+            matches = local_crc.upper() == remote_crc.upper()
+            status_label.config(
+                text="Match" if matches else "Install needed",
+                fg="green" if matches else "red"
+            )
+        else:
+            status_label.config(text="Not checked", fg="black")
 
     # ----------------------------------------------------------
     # CENTER COLUMN
@@ -291,7 +330,7 @@ class Startup_GUI(tk.Frame):
         horizontal_scrollbar.pack(side="bottom", fill="x")
 
         self.cmd_listbox = tk.Listbox(
-            frame, height=10, width=55,
+            frame, height=15, width=58,
             yscrollcommand=scrollbar.set,
             xscrollcommand=horizontal_scrollbar.set,
             font=("Arial", 9),

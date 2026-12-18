@@ -3,6 +3,9 @@ import time
 import paramiko
 import os
 import shlex
+import posixpath
+import stat
+import zlib
 
 class SSH_TX_Comms:
     def __init__(self, hostname, username, password, location):
@@ -185,6 +188,82 @@ class SSH_TX_Comms:
             self.print_statements.append(f"STDERR:\n{errors}")
         self.print_statements.append(f"Exit status: {exit_status}")
 
+    @staticmethod
+    def _firmware_crc32(directory):
+        if not os.path.isdir(directory):
+            raise ValueError("Firmware directory does not exist: {}".format(directory))
+        if os.path.basename(os.path.normpath(directory)).lower() != "_firmware":
+            raise ValueError(
+                "CRC can only be calculated for an _firmware directory: {}".format(
+                    directory
+                )
+            )
+
+        crc = 0
+        for root, dirs, files in os.walk(directory):
+            dirs[:] = sorted(
+                name for name in dirs
+                if name not in ("__pycache__", ".git")
+            )
+            for name in sorted(files):
+                if name.endswith(".pyc"):
+                    continue
+                file_path = os.path.join(root, name)
+                relative_path = os.path.relpath(file_path, directory)
+                relative_path = relative_path.replace(os.sep, "/")
+                crc = zlib.crc32(relative_path.encode("utf-8") + b"\0", crc)
+                with open(file_path, "rb") as firmware_file:
+                    for chunk in iter(lambda: firmware_file.read(65536), b""):
+                        crc = zlib.crc32(chunk, crc)
+                crc = zlib.crc32(b"\0", crc)
+
+        return "{:08X}".format(crc & 0xFFFFFFFF)
+
+    def get_firmware_crc32(self, local_directory, remote_directory):
+        local_crc = self._firmware_crc32(local_directory)
+        remote_script = (
+            "import os,sys,zlib\n"
+            "root=sys.argv[1]\n"
+            "if os.path.basename(os.path.normpath(root)).lower() != '_firmware': "
+            "raise SystemExit('CRC can only be calculated for an _firmware directory')\n"
+            "crc=0\n"
+            "for current,dirs,files in os.walk(root):\n"
+            " dirs[:]=sorted(name for name in dirs if name not in ('__pycache__','.git'))\n"
+            " for name in sorted(files):\n"
+            "  if name.endswith('.pyc'): continue\n"
+            "  path=os.path.join(current,name)\n"
+            "  relative=os.path.relpath(path,root).replace(os.sep,'/').encode('utf-8')\n"
+            "  crc=zlib.crc32(relative+b'\\0',crc)\n"
+            "  with open(path,'rb') as firmware_file:\n"
+            "   while True:\n"
+            "    chunk=firmware_file.read(65536)\n"
+            "    if not chunk: break\n"
+            "    crc=zlib.crc32(chunk,crc)\n"
+            "  crc=zlib.crc32(b'\\0',crc)\n"
+            "print('{:08X}'.format(crc & 0xffffffff))\n"
+        )
+        command = "python3 -c {} {}".format(
+            shlex.quote(remote_script),
+            shlex.quote(remote_directory)
+        )
+        _, stdout, stderr = self.ssh.exec_command(command)
+        remote_crc = stdout.read().decode("utf-8", errors="replace").strip()
+        errors = stderr.read().decode("utf-8", errors="replace").strip()
+        exit_status = stdout.channel.recv_exit_status()
+        if exit_status != 0:
+            raise RuntimeError(
+                "Remote firmware CRC failed (exit {}): {}".format(
+                    exit_status, errors or remote_crc
+                )
+            )
+        if not remote_crc or len(remote_crc) != 8:
+            raise RuntimeError(
+                "Remote firmware CRC returned an invalid value: {}".format(
+                    remote_crc or errors or "no output"
+                )
+            )
+        return local_crc, remote_crc.upper()
+
     def invoke_shell(self):
         try:
             self.channel = self.ssh.invoke_shell()
@@ -200,6 +279,7 @@ class SSH_TX_Comms:
             return False
 
     def install_firmware(self, from_local_path, to_remote_path):
+        sftp = None
         try:
             sftp = self.ssh.open_sftp()
 
@@ -207,23 +287,95 @@ class SSH_TX_Comms:
                 sftp.put(from_local_path, to_remote_path)
                 self.print_statements.append(f"File {from_local_path} uploaded to {to_remote_path} successfully.")
             elif os.path.isdir(from_local_path):
-                try:
-                    self.create_folder_if_not_exist(to_remote_path)
-                    #sftp.mkdir(to_remote_path)
-                    self.print_statements.append(f"Remote Directory Created: {to_remote_path}")
-                except IOError as e:
-                    if "File exists" not in str(e):
-                        self.print_statements.append(f"Error creating remote directory {to_remote_path}: {e}")
-                        return
-                
-                for item in os.listdir(from_local_path):
-                    local_item_path = os.path.join(from_local_path, item)
-                    remote_item_path = os.path.join(to_remote_path, item).replace("\\", "/")
-                    self.install_firmware(local_item_path, remote_item_path)
-
-            sftp.close()
+                if os.path.basename(os.path.normpath(from_local_path)).lower() != "_firmware":
+                    raise ValueError(
+                        "Firmware installation must start at an _firmware directory."
+                    )
+                if posixpath.basename(posixpath.normpath(to_remote_path)).lower() != "_firmware":
+                    raise ValueError(
+                        "Remote firmware destination must be an _firmware directory."
+                    )
+                self._sync_firmware_tree(sftp, from_local_path, to_remote_path)
+                self.print_statements.append(
+                    "Firmware synchronized to {}.".format(to_remote_path)
+                )
+            else:
+                raise ValueError(
+                    "Firmware source does not exist: {}".format(from_local_path)
+                )
         except Exception as e:
-            self.print_statements.append(f"install firmware {e}")
+            self.print_statements.append("install firmware {}".format(e))
+        finally:
+            if sftp is not None:
+                sftp.close()
+
+    @staticmethod
+    def _is_firmware_cache(name):
+        return name in ("__pycache__", ".git") or name.endswith(".pyc")
+
+    def _ensure_remote_directory(self, sftp, remote_path):
+        try:
+            attributes = sftp.stat(remote_path)
+        except IOError:
+            parent = posixpath.dirname(posixpath.normpath(remote_path))
+            if parent and parent != remote_path:
+                self._ensure_remote_directory(sftp, parent)
+            try:
+                sftp.mkdir(remote_path)
+            except IOError:
+                attributes = sftp.stat(remote_path)
+            else:
+                return
+
+        if not stat.S_ISDIR(attributes.st_mode):
+            raise IOError(
+                "Remote path exists but is not a directory: {}".format(remote_path)
+            )
+
+    def _remove_remote_path(self, sftp, remote_path, attributes=None):
+        if attributes is None:
+            attributes = sftp.lstat(remote_path)
+        if stat.S_ISDIR(attributes.st_mode):
+            for entry in sftp.listdir_attr(remote_path):
+                child_path = posixpath.join(remote_path, entry.filename)
+                self._remove_remote_path(sftp, child_path, entry)
+            sftp.rmdir(remote_path)
+        else:
+            sftp.remove(remote_path)
+
+    def _sync_firmware_tree(self, sftp, local_directory, remote_directory):
+        self._ensure_remote_directory(sftp, remote_directory)
+        local_entries = {
+            name for name in os.listdir(local_directory)
+            if not self._is_firmware_cache(name)
+        }
+        remote_entries = {
+            entry.filename: entry
+            for entry in sftp.listdir_attr(remote_directory)
+        }
+
+        for name, attributes in remote_entries.items():
+            if name not in local_entries:
+                self._remove_remote_path(
+                    sftp, posixpath.join(remote_directory, name), attributes
+                )
+
+        for name in sorted(local_entries):
+            local_path = os.path.join(local_directory, name)
+            remote_path = posixpath.join(remote_directory, name)
+            if os.path.isdir(local_path):
+                attributes = remote_entries.get(name)
+                if attributes is not None and not stat.S_ISDIR(attributes.st_mode):
+                    self._remove_remote_path(sftp, remote_path, attributes)
+                self._sync_firmware_tree(sftp, local_path, remote_path)
+            else:
+                attributes = remote_entries.get(name)
+                if attributes is not None and stat.S_ISDIR(attributes.st_mode):
+                    self._remove_remote_path(sftp, remote_path, attributes)
+                sftp.put(local_path, remote_path)
+                self.print_statements.append(
+                    "Uploaded {}".format(posixpath.join(remote_directory, name))
+                )
 
     def uninstall_firmware(self, remote_path):
         try:

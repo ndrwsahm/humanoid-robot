@@ -9,23 +9,26 @@ DEBUG_PRINT_STATEMENT = False
 def parse_user_input(user_input):
     global joint_map
 
-    pwm = user_input[:3]
-    joint = user_input[3:6]
-    temp = user_input[6:7]
-    pwm_min_str = user_input[7:10]
-    temp = user_input[10:11]
-    pwm_max_str = user_input[11:15]
-    temp = user_input[15:16]
-    angle_str = user_input[16:].strip()
-    try:
-        pwm_min = int(pwm_min_str)
-        pwm_max = int(pwm_max_str)
-        angle = float(angle_str)
-    except ValueError:
-        print("Error in parsing input, setting default angle...")
-        angle = 999  # Default fallback if angle is malformed
+    parts = user_input.strip().split("x")
+    if len(parts) != 4 or not parts[0].startswith("pwm"):
+        raise ValueError("Expected pwm<joint>x<min>x<max>x<angle>")
 
-    servo = joint_map.get(joint, -1)  # -1 if joint not found
+    joint = parts[0][3:]
+    servo = joint_map.get(joint, -1)
+    if servo < 0 or servo >= 12:
+        raise ValueError("Unknown leg servo: {}".format(joint))
+
+    try:
+        pwm_min = int(parts[1])
+        pwm_max = int(parts[2])
+        angle = float(parts[3])
+    except ValueError as exc:
+        raise ValueError("PWM limits and angle must be numeric") from exc
+
+    if pwm_min <= 0 or pwm_max <= pwm_min:
+        raise ValueError("PWM limits must be positive and max must exceed min")
+    if not 0 <= angle <= 180:
+        raise ValueError("Angle must be between 0 and 180 degrees")
     
     if DEBUG_PRINT_STATEMENT:
         print (" ")
@@ -61,14 +64,12 @@ if __name__ == "__main__":
     while running:
         user_input = rx_comms.get_user_input()
         if user_input:
-            servo, pwm_min, pwm_max, angle = parse_user_input(user_input)
-            
-            if servo >= 0 and angle != 999:
-                all_angles[servo] = angle
-                #           lhr, lha, lhe, lk, laa, lae
-                robot.set_pwm_settings(servo, pwm_min, pwm_max)
-                robot.set_all_angles(all_angles)
-            else:
-                robot.set_pwm_settings(servo, pwm_min, pwm_max)
-                robot.set_all_angles(N90_DEGREE_START_ANGLES)
+            try:
+                servo, pwm_min, pwm_max, angle = parse_user_input(user_input)
+            except ValueError as exc:
+                print("Ignoring invalid PWM calibration command: {}".format(exc))
+                continue
 
+            all_angles[servo] = angle
+            robot.set_pwm_settings(servo, pwm_min, pwm_max)
+            robot.set_all_angles(all_angles)

@@ -62,6 +62,7 @@ class RobotControllerAPI:
         # Last known servo angles (12 servos)
         self.last_all_leg_angles = [90] * NUMBER_OF_LEG_SERVOS
         self.last_all_body_angles = [90] * NUMBER_OF_BODY_SERVOS
+        self.last_all_pwm_settings = None
 
         # Build standing pose
         self.standing_array = build_stand_still_array(WALKING_HEIGHT)
@@ -469,6 +470,8 @@ class RobotControllerAPI:
                 pwm_enabled_states = self.screens["pwm_calibrate"].get_pwm_enabled_flags()  # Get the enabled/disabled states of each servo (for future use)
                 write_pwm_calibration_data(pwm_min_settings, pwm_max_settings, pwm_enabled_states, self.id)  # Save PWM settings
                 self.switch_screen("startup")
+            elif button == "exit":
+                self.switch_screen("startup")
 
         # -------------------------------
         # Plan Control MODE EVENTS
@@ -519,6 +522,12 @@ class RobotControllerAPI:
             if print_statements:
                 for msg in print_statements:
                     print_status(self.screens[self.current_screen], msg)
+            if button == "firmware" and self.ssh.tx_general.connection:
+                target_name = (
+                    "servo" if self.ssh.tx_general is self.ssh.tx_robot
+                    else "camera"
+                )
+                self.update_firmware_crc_status(target_name, self.ssh.tx_general)
 
     # ----------------------------------------------------------
     # MAIN UPDATE LOOP (runs every frame)
@@ -772,7 +781,12 @@ class RobotControllerAPI:
                     set_all_slider_arm_angles(screen, arm_angles)
 
                 # 3. Send servo commands
-                if self.simulate:
+                if self.current_screen == "pwm_calibrate" and not self.simulate:
+                    pwm_settings = screen.get_all_pwm_settings()
+                    self.last_all_leg_angles = self.send_pwm_leg_commands(
+                        pwm_settings, leg_angles
+                    )
+                elif self.simulate:
                     self.robot.set_all_angles(leg_angles + [90, 90, 90] + [90, 90, 90] + head_angles)
                     self.robot.update()
                 else:
@@ -883,17 +897,46 @@ class RobotControllerAPI:
         self.run_connect_servo_ssh()
         self.run_connect_camera_ssh()
 
+    def update_firmware_crc_status(self, target_name, target):
+        startup_screen = self.screens["startup"]
+        try:
+            local_crc, remote_crc = target.get_firmware_crc32(
+                self.firmware_local_location,
+                target.file_location_on_pi
+            )
+            startup_screen.update_firmware_crc(
+                target_name, local_crc=local_crc, remote_crc=remote_crc
+            )
+            result = "match" if local_crc == remote_crc else "does not match"
+            print_status(
+                startup_screen,
+                "Firmware CRC32 {}: local {} / remote {} ({})".format(
+                    target_name, local_crc, remote_crc, result
+                )
+            )
+        except Exception as e:
+            startup_screen.update_firmware_crc(target_name, error=str(e))
+            print_status(
+                startup_screen,
+                "Unable to compare {} firmware CRC32: {}".format(target_name, e)
+            )
+
     def run_connect_servo_ssh(self):
         try:
             self.ssh.tx_robot.connect_ssh()
             if self.ssh.tx_robot.connection:
                 print_status(self.screens[self.current_screen], "Successfully connected to servo control Raspberry Pi via SSH.")
                 self.screens["startup"].robot_servo_connection = True
+                self.update_firmware_crc_status("servo", self.ssh.tx_robot)
             else:
                 print_status(self.screens[self.current_screen], "Failed to connect to servo control Raspberry Pi via SSH.")
                 self.screens["startup"].robot_servo_connection = False
+                self.screens["startup"].update_firmware_crc(
+                    "servo", error="SSH connection failed"
+                )
         except Exception as e:
             self.screens["startup"].robot_servo_connection = False
+            self.screens["startup"].update_firmware_crc("servo", error=str(e))
             print_status(self.screens[self.current_screen], f"Error connecting to servo control Raspberry Pi: {e}")
 
     def run_connect_camera_ssh(self):
@@ -902,12 +945,17 @@ class RobotControllerAPI:
             if self.ssh.tx_camera.connection:
                 print_status(self.screens[self.current_screen], "Successfully connected to camera Raspberry Pi via SSH.")
                 self.screens["startup"].robot_camera_connection = True
+                self.update_firmware_crc_status("camera", self.ssh.tx_camera)
             else:
                 print_status(self.screens[self.current_screen], "Failed to connect to camera Raspberry Pi via SSH.")
                 self.screens["startup"].robot_camera_connection = False
+                self.screens["startup"].update_firmware_crc(
+                    "camera", error="SSH connection failed"
+                )
 
         except Exception as e:
             self.screens["startup"].robot_camera_connection = False
+            self.screens["startup"].update_firmware_crc("camera", error=str(e))
             print_status(self.screens[self.current_screen], f"Error connecting to camera Raspberry Pi: {e}")
 
     # Camera TESTING
@@ -1335,24 +1383,35 @@ class RobotControllerAPI:
         try:
             # Simulation mode
             if self.simulate:
-                self.robot.set_all_angles(all_leg_angles)
+                self.robot.set_all_angles(all_leg_angles + [90] * 8)
                 self.robot.update()
                 return all_leg_angles
 
             # Real robot mode
+            previous_pwm_settings = self.last_all_pwm_settings
+            all_sent = True
             for k in range(NUMBER_OF_LEG_SERVOS):
-                if self.last_all_body_angles[k] != all_leg_angles[k]:
+                settings = tuple(all_pwm_settings[k])
+                settings_changed = (
+                    previous_pwm_settings is None
+                    or previous_pwm_settings[k] != settings
+                )
+                if settings_changed or self.last_all_leg_angles[k] != all_leg_angles[k]:
                     cmd = f"pwm{ALL_LEG_NAMES[k]}x{all_pwm_settings[k][0]}x{all_pwm_settings[k][1]}x{int(all_leg_angles[k])}\n"
-                    #cmd = f"{ALL_LEG_NAMES[k]}{all_leg_angles[k]}\n"
-                    self.ssh.tx_robot.send_user_input(cmd)
+                    if not self.ssh.tx_robot.send_user_input(cmd):
+                        all_sent = False
 
-            #self.print_response(self.screens[self.current_screen])
+            if all_sent:
+                self.last_all_pwm_settings = [
+                    tuple(settings) for settings in all_pwm_settings
+                ]
+                return all_leg_angles
 
-            return all_leg_angles
+            return self.last_all_leg_angles
 
         except Exception as e:
             print_status(self.screens[self.current_screen], f"Sending head command error: {e}")
-            return self.last_all_body_angles
+            return self.last_all_leg_angles
 
     # ----------------------------------------------------------
     # IMU Readback
