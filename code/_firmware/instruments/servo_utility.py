@@ -13,11 +13,14 @@ class PCA9865:
             try:
                 from adafruit_servokit import ServoKit
 
-                #Initialize the PCA9685 with default address (0x40)
                 self.pca = ServoKit(channels=16, address=addr)
             except Exception as e:
-                print (e)
-                print("Download Servo Kit")
+                raise RuntimeError(
+                    "Could not initialize PCA9685 at I2C address 0x{:02X}: {}. "
+                    "Check that I2C is enabled and that the controller is powered, "
+                    "grounded, connected to SDA/SCL, and configured for this address."
+                    .format(addr, e)
+                ) from e
         else:
             print("Simulating PCA Object")
 

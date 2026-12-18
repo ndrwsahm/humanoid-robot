@@ -238,6 +238,8 @@ class RobotControllerAPI:
                     self.robot = None
                     #self.recal_servos = self.screens["startup"].get_recal_value()  # Update recalibration setting
                     self.ssh.tx_robot.run_manual_control(self.firmware_remote_location, 0)
+                    print_status(self.screens[self.current_screen], self.ssh.tx_robot.print_statements)
+                    self.ssh.tx_robot.print_statements.clear()
 
                 self.manual_control_started = True
                 self.switch_screen("manual")
@@ -327,7 +329,7 @@ class RobotControllerAPI:
             if button == "walk_forward":
                 if FIRMWARE_KINEMATICS:
                     cmd = "wfw" + str(int(step_length * 10)).zfill(2) + str(num_steps) + str(speed).zfill(2)
-                    self.ssh.tx_robot.send_user_input(cmd)
+                    self.ssh.tx_robot.send_user_input(cmd + "\n")
                 else:
                     movement = build_walk_array(FORWARD, WALKING_HEIGHT, step_length, num_steps, speed)
                     for step in movement:
@@ -1053,23 +1055,50 @@ class RobotControllerAPI:
     def send_body_commands(self, all_body_angles):
         #print("Attempting to send body commands:", all_body_angles)
         try:
+            if len(all_body_angles) == NUMBER_OF_ALL_SERVOS:
+                left_leg_angles = all_body_angles[:6]
+                right_leg_angles = all_body_angles[6:12]
+                left_arm_angles = all_body_angles[12:15]
+                right_arm_angles = all_body_angles[15:18]
+                body_angles = left_leg_angles + left_arm_angles + right_leg_angles + right_arm_angles
+                robot_angles = all_body_angles
+            elif len(all_body_angles) == NUMBER_OF_BODY_SERVOS:
+                body_angles = all_body_angles
+                left_leg_angles = all_body_angles[:6]
+                left_arm_angles = all_body_angles[6:9]
+                right_leg_angles = all_body_angles[9:15]
+                right_arm_angles = all_body_angles[15:18]
+                robot_angles = (
+                    left_leg_angles
+                    + right_leg_angles
+                    + left_arm_angles
+                    + right_arm_angles
+                    + [90, 90]
+                )
+            else:
+                raise ValueError(
+                    "Expected {} body angles or {} total joint angles; got {}.".format(
+                        NUMBER_OF_BODY_SERVOS, NUMBER_OF_ALL_SERVOS, len(all_body_angles)
+                    )
+                )
+
             # Simulation mode
             if self.simulate:
-                self.robot.set_all_angles(all_body_angles)
+                self.robot.set_all_angles(robot_angles)
                 self.robot.update()
-                return all_body_angles
+                return body_angles
 
             # Real robot mode
             for k in range(NUMBER_OF_BODY_SERVOS):
-                if self.last_all_body_angles[k] != all_body_angles[k]:
-                    cmd = f"{ALL_BODY_NAMES[k]}{int(all_body_angles[k])}\n"
+                if self.last_all_body_angles[k] != body_angles[k]:
+                    cmd = f"{ALL_BODY_NAMES[k]}{int(body_angles[k])}\n"
                     #cmd = f"{ALL_BODY_NAMES[k]}{all_body_angles[k]}\n"
                     self.ssh.tx_robot.send_user_input(cmd)
                     #print("Sent body command:", cmd)
 
             #self.print_response(self.screens[self.current_screen])
 
-            return all_body_angles
+            return body_angles
 
         except Exception as e:
             print("Sending body command error:", e)
@@ -1174,11 +1203,8 @@ class RobotControllerAPI:
         if self.ssh.tx_robot.connection:
                 response = self.ssh.tx_robot.receive_response()
                 if response:
-                    if self.get_imu_data_readback(current_screen, response):
-                        pass
-                    else:
-                        #print_status(current_screen, response)
-                        pass
+                    self.get_imu_data_readback(current_screen, response)
+                    print_status(current_screen, response.rstrip())
 # ----------------------------------------------------------
 # ENTRY POINT
 # ----------------------------------------------------------

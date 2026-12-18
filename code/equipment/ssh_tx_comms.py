@@ -2,6 +2,7 @@ import shutil
 import time
 import paramiko
 import os
+import shlex
 
 class SSH_TX_Comms:
     def __init__(self, hostname, username, password, location):
@@ -58,21 +59,28 @@ class SSH_TX_Comms:
             return False
 
     def run_manual_control(self, file_path, recal_servos):
-        # Need to run script to wait for user input
-
-        arg1 = 'ssh'
-
-        if recal_servos:
-            arg2 = 'recal'
-        else:
-            arg2 = 'no_recal'
-        full_file_path = 'python3 ' + file_path + '/manual_control.py ' + arg1 + " " + arg2 + '\n'
+        script_path = os.path.join(file_path, "manual_control.py").replace("\\", "/")
+        quoted_script_path = shlex.quote(script_path)
+        recalibration_arg = "recal" if recal_servos else "no_recal"
+        full_file_path = (
+            f"if python3 -m py_compile {quoted_script_path} 2>&1; then "
+            "echo 'FIRMWARE_STATUS: Syntax check passed; starting manual_control.py'; "
+            f"python3 -u {quoted_script_path} ssh {recalibration_arg} 2>&1; "
+            "status=$?; "
+            "if [ \"$status\" -eq 0 ]; then "
+            "echo 'FIRMWARE_STATUS: manual_control.py exited normally'; "
+            "else "
+            "echo \"FIRMWARE_ERROR: manual_control.py exited with status $status\"; "
+            "fi; "
+            "else "
+            "status=$?; "
+            "echo \"FIRMWARE_ERROR: manual_control.py syntax check failed (exit $status)\"; "
+            "fi\n"
+        )
 
         try:
-            #self.invoke_shell()
-            #self.print_statements.append("Interactive shell started")
-            self.send_user_input(full_file_path)
-            self.print_statements.append("Running file at the following location: " + full_file_path)
+            if self.send_user_input(full_file_path):
+                self.print_statements.append("Sent syntax check and manual-control launch to the robot.")
 
         except Exception as e:
             self.print_statements.append(f"run manual control {e}")
@@ -177,8 +185,10 @@ class SSH_TX_Comms:
     def send_user_input(self, command):
         try:
             self.channel.send(command)
+            return True
         except Exception as e:
             self.print_statements.append(f"send user input {e}")
+            return False
 
     def install_firmware(self, from_local_path, to_remote_path):
         try:
@@ -221,16 +231,16 @@ class SSH_TX_Comms:
         self.send_command("touch " + remote_path + "\n")
 
     def receive_response(self):
-        output = None
         try:
+            output = []
             while self.channel.recv_ready():
-                output = self.channel.recv(1024).decode('utf-8')
+                output.append(self.channel.recv(1024))
 
-            if output:    
-                return output
+            if output:
+                return b"".join(output).decode("utf-8", errors="replace")
             
         except Exception as e:
-            return None
+            return f"[SSH ERROR] Failed to receive remote output: {e}"
 
     def close(self):
         self.channel.send('quit\n')

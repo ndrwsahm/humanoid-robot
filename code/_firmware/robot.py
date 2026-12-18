@@ -117,6 +117,9 @@ class Robot:
     # Setters
     ##################################
     def set_all_angles(self, angles):
+        if len(angles) != 20:
+            raise ValueError("Expected 20 joint angles (12 legs, 6 arms, 2 head); got {}.".format(len(angles)))
+
         self.left_leg.set_leg_theta(angles[0], angles[1], angles[2], angles[3], angles[4], angles[5])  # starting 90 degree position
         self.right_leg.set_leg_theta(angles[6], angles[7], angles[8], angles[9], angles[10], angles[11])  # starting 90 degree position
         self.left_arm.set_arm_theta(angles[12], angles[13], angles[14])

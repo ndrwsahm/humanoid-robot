@@ -102,7 +102,8 @@ if __name__ == "__main__":
         rx_comms = SSH_RX_Comms()  # but modify SSH_RX_Comms to rea
         
     except Exception as e:
-        print(e)
+        print("FIRMWARE_ERROR: Failed to initialize manual control: {}".format(e), flush=True)
+        raise
 
     robot_id = get_robot_id_from_username()
     settings = load_robot_settings(robot_id)
@@ -111,6 +112,7 @@ if __name__ == "__main__":
     all_angles = settings["SOFT_START_ANGLES"] + settings["SOFT_START_ARM_ANGLES"] + settings["SOFT_START_HEAD_ANGLES"]
     print("Setting soft start angles:", all_angles)
     robot.set_all_angles(all_angles)
+    print("FIRMWARE_STATUS: Manual control ready; awaiting commands.", flush=True)
 
     last_roll = 0.0
 
@@ -131,7 +133,11 @@ if __name__ == "__main__":
                     robot.set_steady_camera(False)
                 else:
                     direction, step_length, num_steps, speed = parse_special_cmd(user_input)
-                
+
+                    if direction is None:
+                        print("FIRMWARE_ERROR: Invalid walking command; command ignored.", flush=True)
+                        continue
+
                     # Use onboard kinematics to generate walking movements
                     if direction == 0:
                         movement = build_stand_still_array(WALKING_HEIGHT)
